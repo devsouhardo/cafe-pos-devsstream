@@ -26,6 +26,8 @@ Each checkpoint is answered by hand, without code.
 - **Paid:** the last approval, `PENDING_SYNC`, `paidAt`, the business date and the receipt number are one transaction, and Done is shown only after it commits. If it fails, a card stays `PENDING` and is checked again; for cash the cashier taps again.
 - **Repeated events:** a payment is accepted only if the order's payments are still the ones the cashier was looking at, and no card is unresolved. A second tap or a second card callback changes nothing.
 - **Card approved after a reboot, still offline:** the approval is saved at once, but the order gets its date and receipt only when server time is known again (D1).
+- **Reopening the app:** an unfinished order opens by itself, before a new checkout can start. Its card ref is looked up, never charged. APPROVED or DECLINED is saved. NOT_FOUND becomes `UNKNOWN`, and the cashier reads the terminal and records the result.
+- **Paid while the app was closing:** the open order's id is kept with the cart. If that order turns out to be paid, its receipt is shown and the cart is emptied, so the same cart cannot be sold twice.
 
 ### D4. Split payment: tender order and a decline after cash is taken
 
