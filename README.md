@@ -62,6 +62,12 @@ To print each sale's breakdown, tenders and units, with the totals of the day, a
 ./gradlew :app:testDebugUnitTest --tests '*SeedSalesTest*' --rerun -Pprint
 ```
 
+## Daily summary
+
+**Daily summary** on the menu shows one business day in Dhaka: total payable, paid orders, top item, cash, card, and sales not synced. It opens on the server's current day. Tap the date to choose another, or use **Previous day** and **Next day**. The totals are a Room `Flow`, so they follow every sale and upload. The rules are in D6 of [DECISIONS.md](DECISIONS.md).
+
+For TC-18, choose 20 November 2026. On a new install it shows the seed sales: 4,914 BDT from 6 orders, Croissant ×9, 2,325 cash, 2,589 card, and none unsynced. `DailySummaryTest` checks this and the live updates.
+
 ## Hours spent
 
 | Date | Work | Hours |
