@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Café POS</string>
+    <string name="loading_menu">Loading menu</string>
+    <string name="first_load_failed">The menu could not be loaded</string>
+    <string name="first_load_help">Café POS needs a connection the first time. After that, the menu works offline.</string>
+    <string name="try_again">Try again</string>
+    <string name="menu_version">Menu version %1$d</string>
+    <string name="refresh">Refresh</string>
+    <string name="refreshing">Refreshing</string>
+    <string name="refresh_failed">Could not refresh. Showing the last saved menu.</string>
 </resources>
