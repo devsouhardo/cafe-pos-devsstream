@@ -49,7 +49,8 @@ Paid orders are uploaded by WorkManager, one at a time in the order they were cr
 
 - **When it runs:** after each payment and each app start, once the phone has a network. A phone that is only pretending to be offline through the test controls still counts as online, so for TC-14 use airplane mode.
 - **Failures:** WorkManager waits 10 s, then 20 s, 40 s and 80 s, so an order that keeps failing becomes `FAILED` after about two and a half minutes. For TC-15 and TC-16, use **Force HTTP 500 after save** or **Force IOException** in the test controls. The catalog refresh also uses up a forced `IOException`, so do not reopen the app or tap Refresh in between.
-- **Not on screen yet:** the state of an order and the Retry button come with the order history.
+- **On screen:** **Orders** on the menu lists every order with its state, and shows how many are not synced. Opening one shows its receipt. A failed one also has **Retry upload**, which gives it five new tries. If another order is waiting between two tries, the retried one goes with the next try.
+- **To repeat TC-16:** force HTTP 500 in the test controls, make a sale, and wait for "Upload failed". Close and open the app: the order is still there. Then retry it. Closing the app also ends the forced failure and empties the fake server, so the reply after a restart is not a duplicate; `OrderUploadTest` covers that case.
 
 ## Hours spent
 
