@@ -18,7 +18,7 @@ Design choices are in [DECISIONS.md](DECISIONS.md).
 
 `FakeCafeApi` is the server, running in memory inside the app. Calls take 300-2,000 ms and fail at random: 20% with an `IOException`, and a further 10% of order posts with HTTP 500 after the order is saved.
 
-The debug build installs a second launcher icon, **Café POS tests**. It sets the server time, forces the next calls to fail or succeed, and switches the catalog between versions 1 and 2, through the same hooks the unit tests use. The app learns a new server time or catalog from its next successful call. Failures and the catalog version go back to their defaults when the app process ends; the server time is kept.
+The debug build installs a second launcher icon, **Café POS tests**. It sets the server time, forces the next calls to fail or succeed, and switches the catalog between versions 1, 2 and 3, through the same hooks the unit tests use. Version 2 raises the Latte to 240 BDT. Version 3 is a different menu, with other ids, limits and promotion values, to check that none of them is in code. The app learns a new server time or catalog from its next successful call; for the catalog, tap **Refresh** (or **Try again** on first launch). Failures and the catalog version go back to their defaults when the app process ends; the server time is kept.
 
 **TC-15 and restarts.** The fake's orders live in the app's process, so killing the app also wipes the server:
 

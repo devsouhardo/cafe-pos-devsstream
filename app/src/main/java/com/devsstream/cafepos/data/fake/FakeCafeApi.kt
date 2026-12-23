@@ -49,7 +49,7 @@ class FakeCafeApi(
     val forced: StateFlow<ForcedOutcome?> = _forced.asStateFlow()
 
     fun useCatalogVersion(version: Int) {
-        require(version in 1..2) { "There is no catalog version $version" }
+        require(version in FAKE_CATALOG_VERSIONS) { "There is no catalog version $version" }
         _catalogVersion.value = version
     }
 

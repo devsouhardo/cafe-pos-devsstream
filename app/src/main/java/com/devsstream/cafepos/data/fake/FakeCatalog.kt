@@ -8,11 +8,20 @@ import com.devsstream.cafepos.domain.Product
 import com.devsstream.cafepos.domain.ProductSize
 import com.devsstream.cafepos.domain.Promotion
 
+internal val FAKE_CATALOG_VERSIONS = 1..3
+
 /**
- * The Appendix A catalog. Version 2 only raises the Latte base price from 220 to 240 BDT.
+ * Versions 1 and 2 are the Appendix A catalog; 2 only raises the Latte base price from 220 to 240
+ * BDT. Version 3 shares no id, limit or promotion value with them, to prove that none is in code.
  * This is server data: the rest of the app must read it from replies, never from here.
  */
-internal fun fakeCatalog(version: Int) = Catalog(
+internal fun fakeCatalog(version: Int): Catalog = when (version) {
+    1, 2 -> appendixA(version)
+    3 -> OTHER_MENU
+    else -> throw IllegalArgumentException("There is no catalog version $version")
+}
+
+private fun appendixA(version: Int) = Catalog(
     version = version,
     vatBasisPoints = 500,
     products = listOf(
@@ -77,3 +86,49 @@ internal fun fakeCatalog(version: Int) = Catalog(
 
 private fun sizes(large: Long) =
     listOf(ProductSize("regular", "Regular", 0), ProductSize("large", "Large", large))
+
+private val OTHER_MENU = Catalog(
+    version = 3,
+    vatBasisPoints = 750,
+    products = listOf(
+        Product(
+            id = "p-901",
+            name = "Mocha",
+            category = "HOT",
+            basePrice = 199_50,
+            sizes = listOf(ProductSize("s-1", "Tall", 15_25)),
+            modifierGroupIds = listOf("g-5"),
+        ),
+        Product(id = "p-902", name = "Muffin", category = "SWEET", basePrice = 90_00),
+    ),
+    modifierGroups = listOf(
+        ModifierGroup(
+            id = "g-5",
+            name = "Extras",
+            max = 5,
+            maxDistinct = 3,
+            maxPerOption = 4,
+            options = listOf(
+                ModifierOption("o-1", "Cocoa", 12_00),
+                ModifierOption("o-2", "Soy", 20_00),
+                ModifierOption("o-3", "Cinnamon", 8_50),
+            ),
+        ),
+    ),
+    rules = listOf(
+        OptionRule.Requires("r-7", "o-1", listOf("o-2")),
+        OptionRule.Excludes("r-8", "o-3", listOf("o-1")),
+    ),
+    promotions = listOf(
+        Promotion.CheapestFree("m-1", "SWEET", groupSize = 4),
+        Promotion.HappyHour("m-2", "HOT", basisPoints = 1_250, startMinute = 570, endMinute = 630),
+        Promotion.Threshold("m-3", minSubtotal = 500_00, amount = 25_00),
+        Promotion.Coupon(
+            id = "m-4",
+            code = "NEW",
+            basisPoints = 2_000,
+            maxDiscount = 300_00,
+            expiresAt = 1_798_740_000_000, // 1 Jan 2027 00:00 in Dhaka
+        ),
+    ),
+)
