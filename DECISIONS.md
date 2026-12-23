@@ -55,6 +55,8 @@ Each checkpoint is answered by hand, without code.
 - **Catalog JSON:** `{serverTime, catalog: {version, vatBasisPoints, products[], modifierGroups[], rules[], promotions[]}}`. Products list their sizes and group ids; rules and promotions carry a `type`. Limits, percentages, times and ids are all data, and when two order discounts tie, the one listed first wins.
 - **Order JSON:** `{clientOrderId, receiptNumber, catalogVersion, times, lines[], breakdown, payments[]}` with the saved prices and only the approved payments. The reply is `{serverOrderNo, serverTime, duplicate}`.
 - **Units:** money is Long poisha, percentages are basis points (5% = 500), times are epoch milliseconds in server time, and the business date is `yyyy-MM-dd` in Asia/Dhaka.
+- **Seed sales (Appendix B):** every app start adds O1-O6 with fixed client ids, `seed-20261120-O1` to `-O6`, in one transaction, and skips any that are already saved. They are saved as `SYNCED`, with the number the server would give, because they are past sales: they never enter the upload queue or the not synced count, and the fake server does not get them. No terminal is called, so the card payments have a ref but no auth code.
+- **Seed receipts:** they take the next numbers of 20 November in server time order (O1, O5, O2, O6, O3, O4), like any other sale. A new database gives them 0001-0006 and the next sale that day 0007. If that day already has sales, those keep their numbers and the seeds follow. A skipped seed takes no number.
 
 ## Checkpoints
 
