@@ -36,7 +36,7 @@ fun OrderScreen(viewModel: OrderViewModel = hiltViewModel()) {
     BackHandler(checkout != null || editor != null || state.cartOpen, viewModel::back)
     when {
         catalog == null -> FirstLaunchScreen(state.refresh, viewModel::refresh)
-        checkout != null -> CheckoutScreen(checkout, viewModel)
+        checkout != null -> CheckoutScreen(checkout, state.refresh, viewModel)
         editor != null -> EditorScreen(editor, catalog, viewModel)
         state.cartOpen -> CartScreen(state.cart, catalog, state.refresh, viewModel)
         else -> MenuScreen(catalog, state.refresh, state.cart, viewModel)

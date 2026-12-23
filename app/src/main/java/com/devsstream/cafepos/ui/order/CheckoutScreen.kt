@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.devsstream.cafepos.R
+import com.devsstream.cafepos.data.catalog.RefreshResult
 import com.devsstream.cafepos.data.order.OrderEntity
 import com.devsstream.cafepos.data.order.OrderWithDetails
 import com.devsstream.cafepos.data.order.PaymentEntity
@@ -40,7 +41,7 @@ import com.devsstream.cafepos.ui.formatBdt
 
 /** Takes the payment, then shows the receipt. Reads only the order, so it works offline. */
 @Composable
-internal fun CheckoutScreen(checkout: Checkout, viewModel: OrderViewModel) = Page(
+internal fun CheckoutScreen(checkout: Checkout, refresh: RefreshResult?, viewModel: OrderViewModel) = Page(
     title = stringResource(if (checkout.isPaid) R.string.paid else R.string.checkout),
     onBack = if (checkout.canLeave && !checkout.isPaid) viewModel::back else null,
     bottomBar = {
@@ -69,9 +70,10 @@ internal fun CheckoutScreen(checkout: Checkout, viewModel: OrderViewModel) = Pag
             when {
                 checkout.working -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 checkout.unresolvedCard != null -> UnresolvedCard(viewModel)
+                checkout.needsTime -> NeedsTime(refresh, viewModel::refresh)
                 else -> Tenders(sale.due, viewModel)
             }
-            if (!checkout.working && checkout.unresolvedCard == null) Text(leaving(checkout))
+            if (!checkout.working && checkout.unresolvedCard == null && !checkout.needsTime) Text(leaving(checkout))
         }
         HorizontalDivider()
         SaleSummary(sale)
@@ -159,6 +161,18 @@ private fun UnresolvedCard(viewModel: OrderViewModel) {
     }
     OutlinedButton({ viewModel.recordCard(approved = false) }, Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.terminal_declined))
+    }
+}
+
+/** Everything is paid, so there is nothing to charge. See decision D3. */
+@Composable
+private fun NeedsTime(refresh: RefreshResult?, onRefresh: () -> Unit) {
+    Text(stringResource(R.string.receipt_needs_time))
+    if (refresh == RefreshResult.OFFLINE || refresh == RefreshResult.SERVER_ERROR) {
+        Problem(stringResource(R.string.time_failed))
+    }
+    Button(onRefresh, Modifier.fillMaxWidth(), enabled = refresh != null) {
+        Text(stringResource(if (refresh == null) R.string.connecting else R.string.try_again))
     }
 }
 
