@@ -52,6 +52,16 @@ Paid orders are uploaded by WorkManager, one at a time in the order they were cr
 - **On screen:** **Orders** on the menu lists every order with its state, and shows how many are not synced. Opening one shows its receipt. A failed one also has **Retry upload**, which gives it five new tries. If another order is waiting between two tries, the retried one goes with the next try.
 - **To repeat TC-16:** force HTTP 500 in the test controls, make a sale, and wait for "Upload failed". Close and open the app: the order is still there. Then retry it. Closing the app also ends the forced failure and empties the fake server, so the reply after a restart is not a duplicate; `OrderUploadTest` covers that case.
 
+## Seed sales (Appendix B)
+
+The six sales of 20 November 2026 (O1-O6) are added when the app starts, so there is nothing to tap. Later starts add nothing. They are listed under **Orders** as synced, and are never uploaded. Their client ids are `seed-20261120-O1` to `seed-20261120-O6`. The rules are in D6 of [DECISIONS.md](DECISIONS.md).
+
+To print each sale's breakdown, tenders and units, with the totals of the day, as read back from Room:
+
+```sh
+./gradlew :app:testDebugUnitTest --tests '*SeedSalesTest*' --rerun -Pprint
+```
+
 ## Hours spent
 
 | Date | Work | Hours |
