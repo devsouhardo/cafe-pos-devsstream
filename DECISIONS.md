@@ -46,7 +46,9 @@ _Pending: write before #11._
 
 ### C1. Money in a Double, and rounding a VAT of 47.025 BDT
 
-_Pending: answer before #7._
+A Double stores binary fractions, and 1,094.31 has no exact one: the stored value is 1,094.30999999999994…. Each sum or percentage can add a little more error, so two totals that should match may differ, and a value that should sit exactly on a half can land just below it and round the wrong way.
+Long poisha has no such gap: 1,094.31 BDT is the whole number 109,431.
+By hand: 5% of 940.50 BDT is 94,050 × 500 ÷ 10,000 = 4,702.5 poisha. That is exactly half, and half goes up, so the VAT is 4,703 poisha = 47.03 BDT. As a Double, 47.025 is stored as 47.02499999999999857…, which rounds to 47.02, one poisha short.
 
 ### C2. Card callback: once, twice, never, after cancellation
 
