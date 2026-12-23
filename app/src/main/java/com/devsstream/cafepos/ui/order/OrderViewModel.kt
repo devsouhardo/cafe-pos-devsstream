@@ -10,6 +10,7 @@ import com.devsstream.cafepos.data.order.OrderRepository
 import com.devsstream.cafepos.data.order.OrderWithDetails
 import com.devsstream.cafepos.data.order.PaymentEntity
 import com.devsstream.cafepos.data.order.hasOnlyDeclines
+import com.devsstream.cafepos.data.order.isCovered
 import com.devsstream.cafepos.data.order.isUnresolved
 import com.devsstream.cafepos.data.order.newOrder
 import com.devsstream.cafepos.data.order.receiptNumber
@@ -96,6 +97,9 @@ data class Checkout(
 ) {
     val isPaid get() = sale.order.receiptNumber != null
 
+    /** Approved, but it gets its date and receipt only when server time is known. See D3. */
+    val needsTime get() = !isPaid && sale.isCovered
+
     val unresolvedCard: PaymentEntity? get() = sale.payments.find { it.isUnresolved }
 
     /** Not once a card payment was approved or may still be, because it cannot be refunded. */
@@ -116,6 +120,9 @@ class OrderViewModel @Inject constructor(
     )
     private val refresh = MutableStateFlow<RefreshResult?>(null)
     private val checkout = MutableStateFlow<Checkout?>(null)
+
+    /** Until storage was searched for an interrupted payment, no other checkout may start. */
+    private var resuming = true
 
     /** Keeps an open cart right when happy hour starts or ends, or a coupon expires. */
     private val time = flow {
@@ -142,12 +149,35 @@ class OrderViewModel @Inject constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrderState())
 
     init {
+        resume()
         refresh()
+    }
+
+    /** Reopens an order whose payment was interrupted. Asks about its card, but never charges it. */
+    private fun resume() {
+        resuming = true
+        viewModelScope.launch {
+            val sale = orders.resume(saved[OPEN_ORDER])
+            saved[OPEN_ORDER] = sale?.order?.clientOrderId
+            checkout.value = sale?.let { Checkout(it) }
+            resuming = false
+            when {
+                sale == null -> Unit
+                // It was paid after the cart was last saved, so the saved cart is this order's.
+                sale.order.receiptNumber != null -> change { Entry() }
+                sale.isCovered -> finish()
+                else -> checkCard()
+            }
+        }
     }
 
     fun refresh() {
         refresh.value = null
-        viewModelScope.launch { refresh.value = catalogs.refresh() }
+        viewModelScope.launch {
+            refresh.value = catalogs.refresh()
+            // The reply may have brought the server time that an approved order was waiting for.
+            finish()
+        }
     }
 
     fun addProduct(product: Product) = change {
@@ -205,12 +235,14 @@ class OrderViewModel @Inject constructor(
 
     /** Prices the order once more, so that the whole of it belongs to the moment checkout started. */
     fun startCheckout() {
-        if (checkout.value != null) return
+        if (resuming || checkout.value != null) return
         val catalog = state.value.catalog ?: return
         val now = clock.now() ?: return
         val cart = checkCart(entry.value, catalog, now)
         if (cart.priced != null && cart.canCheckOut) {
-            checkout.value = Checkout(newOrder(cart.priced, catalog.version, now))
+            val sale = newOrder(cart.priced, catalog.version, now)
+            saved[OPEN_ORDER] = sale.order.clientOrderId
+            checkout.value = Checkout(sale)
         }
     }
 
@@ -238,6 +270,12 @@ class OrderViewModel @Inject constructor(
         pay { orders.settleCard(ref, result(ref)) }
     }
 
+    /** Gives an approved order its receipt once server time is known. */
+    private fun finish() {
+        if (checkout.value?.needsTime != true || clock.now() == null) return
+        pay { sale -> orders.finish(sale.order.clientOrderId) }
+    }
+
     /** Runs one payment step at a time. [step] returns the saved order, or null when nothing was saved. */
     private fun pay(step: suspend (OrderWithDetails) -> OrderWithDetails?) {
         val before = checkout.value ?: return
@@ -263,7 +301,7 @@ class OrderViewModel @Inject constructor(
         when {
             open == null -> change { if (draft != null) copy(draft = null) else copy(cartOpen = false) }
             !open.canLeave -> Unit
-            open.isPaid || open.sale.payments.isEmpty() -> checkout.value = null
+            open.isPaid || open.sale.payments.isEmpty() -> close()
             else -> cancel(open)
         }
     }
@@ -276,8 +314,15 @@ class OrderViewModel @Inject constructor(
             } catch (_: SQLException) {
                 false
             }
-            checkout.value = if (cancelled) null else open.copy(saveFailed = true)
+            if (cancelled) close() else checkout.value = open.copy(saveFailed = true)
         }
+    }
+
+    /** Then opens the next interrupted order, if there is one. */
+    private fun close() {
+        checkout.value = null
+        saved[OPEN_ORDER] = null
+        resume()
     }
 
     private fun changeDraft(edit: (OrderLine) -> OrderLine) =
@@ -291,6 +336,9 @@ class OrderViewModel @Inject constructor(
 
     private companion object {
         const val ENTRY = "entry"
+
+        /** The client id of the order in checkout or on the receipt. */
+        const val OPEN_ORDER = "openOrder"
     }
 }
 

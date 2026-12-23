@@ -107,6 +107,14 @@ class OrderRepository @Inject constructor(
         true
     }
 
+    /**
+     * The order to go on with after the app was closed: [openOrderId], the one that was on screen, or
+     * else the oldest one whose payment was interrupted. Null when there is nothing to go on with.
+     */
+    suspend fun resume(openOrderId: String?): OrderWithDetails? =
+        openOrderId?.let { dao.find(it) }?.takeIf { it.order.status != OrderStatus.CANCELLED }
+            ?: dao.findUnfinished().firstOrNull()
+
     /** Gives a fully covered order its receipt if it had to wait for server time. */
     suspend fun finish(clientOrderId: String): OrderWithDetails? = database.withTransaction {
         finishIfCovered(clientOrderId, clock.now())
@@ -124,7 +132,8 @@ class OrderRepository @Inject constructor(
         if (
             current.order.status != OrderStatus.AWAITING_PAYMENT ||
             current.payments.toSet() != seen.payments.toSet() ||
-            current.payments.any { it.isUnresolved }
+            current.payments.any { it.isUnresolved } ||
+            current.isCovered
         ) {
             return null
         }
@@ -160,6 +169,10 @@ class OrderRepository @Inject constructor(
 /** What approved payments do not cover yet. */
 val OrderWithDetails.due: Long
     get() = order.payable - payments.filter { it.status == PaymentStatus.APPROVED }.sumOf { it.amount }
+
+/** Approved payments cover everything. It is paid as soon as it has its receipt. */
+val OrderWithDetails.isCovered: Boolean
+    get() = due <= 0 && payments.any { it.status == PaymentStatus.APPROVED }
 
 /** True before any payment too. */
 val OrderWithDetails.hasOnlyDeclines: Boolean

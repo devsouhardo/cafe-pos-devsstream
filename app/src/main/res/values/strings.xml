@@ -80,6 +80,9 @@
     <string name="check_again">Check again</string>
     <string name="terminal_approved">Terminal shows approved</string>
     <string name="terminal_declined">Terminal shows declined</string>
+    <string name="receipt_needs_time">Payment complete, do not charge again. The receipt needs the time from the server. Connect, then try again.</string>
+    <string name="time_failed">The server could not be reached.</string>
+    <string name="connecting">Connecting</string>
     <string name="save_failed">This could not be saved. Try again.</string>
     <string name="paid">Paid</string>
     <string name="receipt">Receipt %1$s</string>
