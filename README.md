@@ -25,6 +25,24 @@ The debug build installs a second launcher icon, **Café POS tests**. It sets th
 - **Simulated restart (JVM test):** one `FakeCafeApi` stays alive while the client is cancelled after the server saved its order, then a new client posts the same order again. The reply is `duplicate = true` with the same order number, and the server has one order.
 - **Real process kill (device):** this shows that the app keeps the unsynced order and sends it again with the same client id. The new, empty server answers `duplicate = false`, so a real kill cannot show the duplicate reply. The order number is made from the client id, so it is still the same one.
 
+## Card payments and a killed app
+
+The card terminal keeps its charges in memory, inside the app's process. What a check can show therefore depends on what survives (TC-17):
+
+- **Rotation, or a new screen in the same process:** the terminal still knows every charge. The app shows the same waiting payment, or looks up its result. The tests read `attempts(ref)` and find one charge.
+- **Simulated restart (JVM test):** a new view model gets the same database with either the same terminal or a new, empty one. The first shows that a known result is saved once. The second shows that a forgotten one stays with the cashier.
+- **Real process kill (device):** the order, its amounts and the card ref are still in Room, but the new, empty terminal answers `NOT_FOUND` for every ref, and its attempt count is 0.
+
+After a real kill, `NOT_FOUND` does **not** mean the card was not charged. The charge may have been approved, declined or never sent, and the app cannot tell which. It shows "Card result unknown, do not charge again" and never charges by itself. The cashier records the result shown on the terminal. One charge per ref cannot be read from the terminal after a kill; what can be seen is that Room still has the one payment with its old ref.
+
+To repeat it on a debug build: charge 77 BDT, whose callback never comes, and within 15 seconds run
+
+```sh
+adb shell 'run-as com.devsstream.cafepos kill -9 $(pidof com.devsstream.cafepos)'
+```
+
+Then open the app again.
+
 ## Hours spent
 
 | Date | Work | Hours |
