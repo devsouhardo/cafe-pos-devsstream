@@ -77,4 +77,32 @@ interface OrderDao {
     @Transaction
     @Query("SELECT * FROM orders WHERE businessDate = :businessDate ORDER BY receiptSequence")
     fun observeSales(businessDate: String): Flow<List<OrderWithDetails>>
+
+    /**
+     * The totals of one day. Lines and payments are added up apart from each other and from the
+     * orders, because joining them would count an order once per line and payment. See decision D6.
+     */
+    @Query(
+        """
+        WITH sales AS (SELECT id, status, payable FROM orders WHERE businessDate = :businessDate),
+        tenders AS (
+            SELECT tender, amount FROM payments
+            WHERE status = 'APPROVED' AND orderId IN (SELECT id FROM sales)
+        ),
+        top AS (
+            SELECT productName, SUM(quantity) AS units FROM order_lines
+            WHERE orderId IN (SELECT id FROM sales)
+            GROUP BY productId ORDER BY units DESC, productName LIMIT 1
+        )
+        SELECT
+            (SELECT COUNT(*) FROM sales) AS orders,
+            (SELECT COALESCE(SUM(payable), 0) FROM sales) AS payable,
+            (SELECT COALESCE(SUM(amount), 0) FROM tenders WHERE tender = 'CASH') AS cash,
+            (SELECT COALESCE(SUM(amount), 0) FROM tenders WHERE tender = 'CARD') AS card,
+            (SELECT COUNT(*) FROM sales WHERE status IN ('PENDING_SYNC', 'FAILED')) AS unsynced,
+            (SELECT productName FROM top) AS topItem,
+            (SELECT units FROM top) AS topItemUnits
+        """,
+    )
+    fun observeSummary(businessDate: String): Flow<DailySummary>
 }
