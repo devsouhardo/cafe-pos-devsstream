@@ -18,6 +18,8 @@ Each checkpoint is answered by hand, without code.
 - **Payment:** cash is saved as `APPROVED`. A card payment is saved as `PENDING` before the charge, then becomes `APPROVED`, `DECLINED`, or `UNKNOWN` if the 15 s status check settles nothing. `UNKNOWN` can still become `APPROVED` or `DECLINED`; those two are final. Another try is a new payment with a new ref.
 - **Payment unresolved:** "Waiting for card" (`PENDING`) has no actions. "Card result unknown, do not charge again" (`UNKNOWN`) offers Check again, or recording the result shown on the terminal; the app never recharges by itself. After a decline the cashier sees the reason and the amount left, and can take another tender or cancel.
 - **Upload unresolved:** the sale is done and the receipt is valid in every case. The cashier sees "Paid, not synced" (`PENDING_SYNC`, no action needed), "Synced", or "Upload failed" (`FAILED`) with Retry, which only uploads again and never touches payment.
+- **Upload queue:** paid orders are sent one at a time, by `orders.id`, when there is a network. An unpaid order is not in the queue. If an upload fails, the later orders wait behind it, with a growing delay (10 s, 20 s, 40 s…) between tries.
+- **What counts as a failure:** an error reply or no reply, saved per order. An upload cut off because the app closed or the network was lost is not counted. At 5 failures the order becomes `FAILED`, keeps all its data, and the next order goes at once, so one bad order cannot hold up the rest. If it is retried later, it arrives after them; its receipt and `paidAt` still show when it was sold.
 
 ### D3. When the client order id and card ref are created and stored
 
@@ -71,7 +73,15 @@ Each charge has one empty result slot. The first answer fills it, whichever thre
 
 ### C3. The POST reaches the server but the app is killed before the response
 
-_Pending: answer before #13._
+Say order 7 has client id `K`, and its row says `PENDING_SYNC` with no server order number.
+
+1. The app posts order 7. The server saves it under `K` with a server order number, and replies.
+2. The app is killed before the reply arrives. The row on disk has not changed, so the app does not know that the server has the order. No failure is counted, because nothing was left running to count it.
+3. On relaunch the app finds order 7 still `PENDING_SYNC` and posts it again, built from the saved row: same `K`, receipt, prices and payments. No card is charged, because an upload never touches payment.
+4. The server already has `K`. It saves nothing new and replies with the first server order number and `duplicate = true`.
+5. The app treats that as success: it saves the number and `SYNCED` in one write. There is one sale in the app and one on the server.
+
+A kill between steps 4 and 5 only repeats steps 3 and 4. An HTTP 500 after the save is the same case, except that the app is alive to count one failure. A new id for each attempt would have made a second sale in step 4.
 
 ### C4. Phone clock says 19 November while offline: which day does a sale belong to
 
