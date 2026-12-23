@@ -7,7 +7,11 @@ import com.devsstream.cafepos.data.api.ClockUpdatingApi
 import com.devsstream.cafepos.data.api.OrderRequest
 import com.devsstream.cafepos.data.api.OrderResponse
 import com.devsstream.cafepos.data.fake.FakeServerClock
+import com.devsstream.cafepos.data.fake.fakeCatalog
+import com.devsstream.cafepos.domain.OrderLine
+import com.devsstream.cafepos.domain.Selection
 import com.devsstream.cafepos.domain.businessDate
+import com.devsstream.cafepos.domain.priceOrder
 import io.mockk.mockk
 import java.io.IOException
 import java.time.Instant
@@ -28,7 +32,7 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class ServerClockTest {
 
-    private val phone = FakePhone(wallTime = dhaka("2026-11-19T15:30:00"))
+    private val phone = FakePhone(wallTime = dhaka("2026-11-19T09:00:00"))
 
     // New objects over the same saved data, as after an app restart.
     private val clock get() = ServerClock(phone, RuntimeEnvironment.getApplication())
@@ -53,9 +57,11 @@ class ServerClockTest {
         api.getCatalog()
         assertEquals("2026-11-19", businessDate(phone.wallTime))
         assertEquals("2026-11-20", businessDate(clock.now()!!))
+        assertEquals(1_094_00, tc06Payable(at = clock.now()!!))
 
         phone.advance(20.minutes.inWholeMilliseconds)
         assertEquals(dhaka("2026-11-20T15:50:00"), clock.now())
+        assertEquals(1_094_00, tc06Payable(at = clock.now()!!))
     }
 
     @Test
@@ -102,6 +108,16 @@ class ServerClockTest {
         online = true
         api.postOrder(mockk())
         assertEquals(server.now(), clock.now())
+    }
+
+    private fun tc06Payable(at: Long): Long {
+        val latte = Selection("large", mapOf("oat" to 1, "shot" to 1, "vanilla" to 1))
+        val lines = listOf(
+            OrderLine("latte", latte, 2),
+            OrderLine("croissant", Selection(), 2),
+            OrderLine("brownie", Selection(), 2),
+        )
+        return priceOrder(lines, fakeCatalog(version = 1), "DEVS10", at).payable
     }
 
     private fun dhaka(time: String) = Instant.parse("$time+06:00").toEpochMilli()
