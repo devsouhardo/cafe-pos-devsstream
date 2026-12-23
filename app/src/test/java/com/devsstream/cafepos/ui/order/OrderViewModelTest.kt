@@ -1,7 +1,11 @@
 package com.devsstream.cafepos.ui.order
 
 import android.app.Application
+import androidx.activity.ComponentActivity
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import com.devsstream.cafepos.data.CafePosDatabase
 import com.devsstream.cafepos.data.api.CafeApi
@@ -32,6 +36,7 @@ import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -44,10 +49,12 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -60,11 +67,12 @@ class OrderViewModelTest {
     private val main = UnconfinedTestDispatcher()
     private val stoppedPhone = object : DeviceClock {
         override fun elapsed() = 1_000L
-        override fun bootCount() = 1
+        var boots = 1
+        override fun bootCount() = boots
         override fun wallTime() = 0L
     }
     private val clock = ServerClock(stoppedPhone, RuntimeEnvironment.getApplication())
-    private val saved = SavedStateHandle()
+    private var saved = SavedStateHandle()
     private val dao = object : CatalogDao {
         val cache = MutableStateFlow<CatalogCache?>(CatalogCache(fakeCatalog(version = 1)))
         override suspend fun save(cache: CatalogCache) {
@@ -379,6 +387,194 @@ class OrderViewModelTest {
         verify(exactly = 1) { terminal.charge(any(), any(), any()) }
     }
 
+    @Test
+    fun `TC-12 and TC-13 end with one order, one payment and one charge`() {
+        for (amount in listOf(1_077_00L, 1_055_00L)) {
+            val real = LegacyCardTerminal()
+            test(real) {
+                checkOutOneItem(amount)
+                payCard(amount)
+                // The lost callback is waited for in virtual time, the double one in real time.
+                if (amount == 1_077_00L) scope.testScheduler.advanceTimeBy(15_001) else Thread.sleep(3_500)
+                assertTrue(open.isPaid)
+                assertEquals(1, real.attempts(open.sale.payments.single().cardRef!!))
+                assertEquals(open.sale, sales().last())
+                back()
+            }
+        }
+        test { assertEquals(listOf(1, 1), sales().map { it.payments.size }) }
+    }
+
+    @Test
+    fun `TC-17 rotation while waiting keeps the charge and its answer`() = test {
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>) = newViewModel(terminal) as T
+        }
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val before = ViewModelProvider(activity.get(), factory)[OrderViewModel::class.java]
+        backgroundJob { before.state.collect {} }
+        before.checkOutTc06()
+        before.payCard(1_094_00)
+        val waiting = before.open
+
+        activity.recreate()
+        val after = ViewModelProvider(activity.get(), factory)[OrderViewModel::class.java]
+        assertSame(before, after)
+        assertEquals(waiting, after.open)
+        assertTrue(after.open.working)
+
+        callback.onApproved("AUTH-1")
+        assertEquals("AUTH-1", after.open.sale.payments.single().cardAuthCode)
+        assertTrue(after.open.isPaid)
+        verify(exactly = 1) { terminal.charge(any(), any(), any()) }
+        activity.close()
+    }
+
+    @Test
+    fun `TC-17 a new screen settles the charge from a terminal that still knows it`() {
+        val real = LegacyCardTerminal()
+        lateinit var sale: OrderWithDetails
+        test(real) {
+            checkOutTc06()
+            payCard(677_00)
+            sale = open.sale
+        }
+        test(real) {
+            val card = open.sale.payments.single()
+            assertEquals(sale.payments.single().copy(status = PaymentStatus.APPROVED), card)
+            assertEquals(sale.order.clientOrderId, open.sale.order.clientOrderId)
+            assertEquals(417_00L, open.sale.due)
+            payCash(417_00)
+            assertEquals(listOf(open.sale), sales())
+            assertEquals(1, real.attempts(card.cardRef!!))
+        }
+    }
+
+    @Test
+    fun `TC-17 a terminal that forgot the charge leaves it to the cashier and never charges again`() {
+        lateinit var ref: String
+        test(LegacyCardTerminal()) {
+            checkOutTc06()
+            payCard(1_094_00)
+            ref = open.unresolvedCard!!.cardRef!!
+        }
+        // Not even the saved screen state is left, as after a forced stop.
+        saved = SavedStateHandle()
+        val restarted = LegacyCardTerminal()
+        repeat(2) {
+            test(restarted) {
+                assertEquals(PaymentStatus.UNKNOWN, open.unresolvedCard?.status)
+                assertEquals(ref, open.unresolvedCard?.cardRef)
+                checkCard()
+                payCard(1_094_00)
+                payCash(1_094_00)
+                back()
+                scope.testScheduler.advanceTimeBy(60_000)
+                assertEquals(ref, open.sale.payments.single().cardRef)
+                assertEquals(PaymentStatus.UNKNOWN, open.unresolvedCard?.status)
+            }
+        }
+        test(restarted) {
+            recordCard(approved = true)
+            assertTrue(open.isPaid)
+            assertEquals(listOf(open.sale), sales())
+            assertEquals(1, open.sale.payments.size)
+            assertEquals(0, restarted.attempts(ref))
+        }
+    }
+
+    @Test
+    fun `TC-17 termination before the paid order is saved ends with one sale`() {
+        test {
+            checkOutTc06()
+            payCard(1_094_00)
+            failOn("UPDATE ON orders")
+            callback.onApproved("AUTH-1")
+            assertFalse(open.isPaid)
+        }
+        stopFailing()
+        every { terminal.queryStatus(any()) } returns "APPROVED"
+        test {
+            assertTrue(open.isPaid)
+            assertEquals(1, open.sale.payments.size)
+            assertEquals(listOf(open.sale), sales())
+            assertEquals(0, state.value.cart.lines.size)
+        }
+        verify(exactly = 1) { terminal.charge(any(), any(), any()) }
+    }
+
+    @Test
+    fun `an order paid after the screen was last saved opens on its receipt, not its cart`() {
+        lateinit var old: SavedStateHandle
+        test {
+            checkOutTc06()
+            payCard(1_094_00)
+            old = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+            callback.onApproved("AUTH-1")
+        }
+        saved = old
+        test {
+            assertEquals("T1-20261120-0001", open.sale.order.receiptNumber)
+            assertEquals(0, state.value.cart.lines.size)
+            back()
+            assertNull(state.value.checkout)
+        }
+        test { assertNull(state.value.checkout) }
+    }
+
+    @Test
+    fun `a decline is reopened and can still be cancelled`() {
+        test {
+            checkOutTc06()
+            payCard(1_094_00)
+            callback.onDeclined("INSUFFICIENT_FUNDS")
+        }
+        test {
+            assertEquals("INSUFFICIENT_FUNDS", open.sale.payments.single().declineReason)
+            back()
+            assertNull(state.value.checkout)
+            assertEquals(3, state.value.cart.lines.size)
+        }
+        test { assertNull(state.value.checkout) }
+        verify(exactly = 1) { terminal.charge(any(), any(), any()) }
+    }
+
+    @Test
+    fun `checkout without a payment goes back to the cart after process death`() {
+        test { checkOutTc06() }
+        test {
+            assertNull(state.value.checkout)
+            assertEquals(3, state.value.cart.lines.size)
+            startCheckout()
+            assertEquals(1_094_00L, open.sale.due)
+        }
+    }
+
+    @Test
+    fun `an approval after a reboot waits for server time and takes no more money`() {
+        test {
+            checkOutTc06()
+            payCard(1_094_00)
+        }
+        stoppedPhone.boots++
+        test {
+            recordCard(approved = true)
+            assertTrue(open.needsTime)
+            payCash(0)
+            back()
+            assertEquals(1, open.sale.payments.size)
+
+            coEvery { api.getCatalog() } answers {
+                clock.update(dhaka("2026-11-21T09:00:00"))
+                CatalogResponse(0, fakeCatalog(version = 1))
+            }
+            refresh()
+            assertEquals("T1-20261121-0001", open.sale.order.receiptNumber)
+            assertEquals(1, open.sale.payments.size)
+        }
+    }
+
     private val OrderViewModel.open get() = state.value.checkout!!
 
     private fun OrderViewModel.checkOutTc06() {
@@ -387,6 +583,23 @@ class OrderViewModelTest {
         addTc06Lines()
         applyCoupon("DEVS10")
         startCheckout()
+    }
+
+    /** One item without VAT or promotions, so that the payable is exactly [price]. */
+    private fun OrderViewModel.checkOutOneItem(price: Long) {
+        clock.update(dhaka("2026-11-20T15:30:00"))
+        val menu = fakeCatalog(version = 1)
+        dao.cache.value = CatalogCache(
+            menu.copy(
+                vatBasisPoints = 0,
+                promotions = emptyList(),
+                products = menu.products.map { if (it.id == "croissant") it.copy(basePrice = price) else it },
+            ),
+        )
+        tick()
+        add("croissant") {}
+        startCheckout()
+        assertEquals(price, open.sale.due)
     }
 
     private suspend fun sales() = database.orderDao().observeSales("2026-11-20").first()
@@ -399,13 +612,23 @@ class OrderViewModelTest {
 
     private lateinit var scope: TestScope
 
-    /** Each call is a new process that gets the same saved state back. */
-    private fun test(body: suspend OrderViewModel.() -> Unit) = runTest(main) {
-        scope = this
-        val viewModel = OrderViewModel(CatalogRepository(api, dao), clock, orders, CardTerminal(terminal), saved)
-        backgroundScope.launch { viewModel.state.collect {} }
-        viewModel.body()
-    }
+    private fun newViewModel(terminal: LegacyCardTerminal) =
+        OrderViewModel(CatalogRepository(api, dao), clock, orders, CardTerminal(terminal), saved)
+
+    private fun backgroundJob(block: suspend () -> Unit) = scope.backgroundScope.launch { block() }
+
+    /**
+     * Each call is a new view model that gets the same saved state and database, and the old one stops
+     * waiting. With the same [terminal] only the screen is new; with another one the process is too.
+     */
+    private fun test(terminal: LegacyCardTerminal = this.terminal, body: suspend OrderViewModel.() -> Unit) =
+        runTest(main) {
+            scope = this
+            val viewModel = newViewModel(terminal)
+            backgroundJob { viewModel.state.collect {} }
+            viewModel.body()
+            viewModel.viewModelScope.cancel()
+        }
 
     private fun tick() = scope.testScheduler.advanceTimeBy(1_001)
 
