@@ -4,10 +4,15 @@ import android.content.Context
 import androidx.room.Room
 import androidx.work.WorkManager
 import com.devsstream.cafepos.data.CafePosDatabase
+import com.devsstream.cafepos.data.api.CafeApi
+import com.devsstream.cafepos.data.api.ClockUpdatingApi
 import com.devsstream.cafepos.data.catalog.CatalogDao
+import com.devsstream.cafepos.data.fake.FakeCafeApi
+import com.devsstream.cafepos.data.fake.FakeServerClock
 import com.devsstream.cafepos.data.order.OrderDao
 import com.devsstream.cafepos.data.time.AndroidDeviceClock
 import com.devsstream.cafepos.data.time.DeviceClock
+import com.devsstream.cafepos.data.time.ServerClock
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -35,6 +40,14 @@ object AppModule {
 
     @Provides
     fun deviceClock(@ApplicationContext context: Context): DeviceClock = AndroidDeviceClock(context)
+
+    @Provides
+    @Singleton
+    fun fakeCafeApi(clock: FakeServerClock): FakeCafeApi = FakeCafeApi(clock)
+
+    @Provides
+    @Singleton
+    fun cafeApi(server: FakeCafeApi, clock: ServerClock): CafeApi = ClockUpdatingApi(server, clock)
 
     @Provides
     fun workManager(@ApplicationContext context: Context): WorkManager =

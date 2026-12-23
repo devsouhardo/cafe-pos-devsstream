@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Its own task, so that each launcher icon always opens its own screen. -->
+        <activity
+            android:name=".testcontrols.TestControlsActivity"
+            android:exported="true"
+            android:label="@string/test_controls"
+            android:taskAffinity="com.devsstream.cafepos.testcontrols"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

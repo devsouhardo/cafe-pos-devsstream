@@ -4,7 +4,10 @@ import com.devsstream.cafepos.domain.Catalog
 import com.devsstream.cafepos.domain.Tender
 import kotlinx.serialization.Serializable
 
-/** Money is in poisha, and every time is server time in epoch milliseconds. */
+/**
+ * Money is in poisha, and every time is server time in epoch milliseconds.
+ * Calls throw [java.io.IOException] when there is no reply, and [HttpException] on an error reply.
+ */
 interface CafeApi {
 
     suspend fun getCatalog(): CatalogResponse
@@ -15,6 +18,8 @@ interface CafeApi {
      */
     suspend fun postOrder(order: OrderRequest): OrderResponse
 }
+
+class HttpException(val code: Int) : Exception("HTTP $code")
 
 @Serializable
 data class CatalogResponse(val serverTime: Long, val catalog: Catalog)
