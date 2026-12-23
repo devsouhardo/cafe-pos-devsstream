@@ -43,6 +43,14 @@ adb shell 'run-as com.devsstream.cafepos kill -9 $(pidof com.devsstream.cafepos)
 
 Then open the app again.
 
+## Order upload
+
+Paid orders are uploaded by WorkManager, one at a time in the order they were created. The rules are in D2 and C3 of [DECISIONS.md](DECISIONS.md).
+
+- **When it runs:** after each payment and each app start, once the phone has a network. A phone that is only pretending to be offline through the test controls still counts as online, so for TC-14 use airplane mode.
+- **Failures:** WorkManager waits 10 s, then 20 s, 40 s and 80 s, so an order that keeps failing becomes `FAILED` after about two and a half minutes. For TC-15 and TC-16, use **Force HTTP 500 after save** or **Force IOException** in the test controls. The catalog refresh also uses up a forced `IOException`, so do not reopen the app or tap Refresh in between.
+- **Not on screen yet:** the state of an order and the Retry button come with the order history.
+
 ## Hours spent
 
 | Date | Work | Hours |
