@@ -21,10 +21,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -168,6 +170,32 @@ class OrderRepositoryTest {
         // A late callback cannot change a final result.
         assertEquals(paid, repository.settleCard(first.cardRef, CardResult.Approved("AUTH-1")))
         assertEquals(second.cardRef, paid.toRequest().payments.single().cardRef)
+    }
+
+    @Test
+    fun `only an order without card money can be cancelled`() = runBlocking {
+        clock.update(TODAY)
+        val card = repository.startCard(tc06Order(), 600_00)!!
+        val pending = dao.findUnfinished().single()
+        assertFalse(repository.cancel(pending))
+        assertFalse(repository.cancel(repository.settleCard(card.cardRef!!, CardResult.Unknown)))
+        assertFalse(repository.cancel(repository.settleCard(card.cardRef, CardResult.Approved("AUTH-1"))))
+        assertEquals(494_00L, dao.findUnfinished().single().due)
+
+        val other = repository.startCard(tc06Order(), 600_00)!!
+        val declined = repository.settleCard(other.cardRef!!, CardResult.Declined("Insufficient funds"))
+        assertTrue(repository.cancel(declined))
+        assertNull("a cancelled order takes no payment", repository.startCard(declined, 600_00))
+        assertEquals(OrderStatus.CANCELLED, dao.find(declined.order.clientOrderId)!!.order.status)
+    }
+
+    @Test
+    fun `cash that does not cover the rest is refused`() {
+        clock.update(TODAY)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.payCash(tc06Order(), 1_093_99) }
+        }
+        assertEquals(listOf(0, 0, 0, 0), rowCounts())
     }
 
     @Test
