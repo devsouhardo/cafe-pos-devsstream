@@ -1,0 +1,29 @@
+package com.devsstream.cafepos.domain
+
+/** Decision D2 describes the transitions and what the cashier sees in each state. */
+enum class OrderStatus {
+    /** Checkout has started but the payable is not covered yet. */
+    AWAITING_PAYMENT,
+
+    /** Abandoned before any card money was taken. Kept, never deleted. */
+    CANCELLED,
+
+    /** Paid and waiting to upload. */
+    PENDING_SYNC,
+    SYNCED,
+
+    /** Paid, but automatic uploads have stopped until the cashier retries. */
+    FAILED,
+}
+
+enum class PaymentStatus {
+    /** Saved before the card is charged, so the charge may or may not have happened. */
+    PENDING,
+    APPROVED,
+    DECLINED,
+
+    /** The terminal could not say what happened. This is not a decline: never charge again by itself. */
+    UNKNOWN,
+}
+
+enum class Tender { CASH, CARD }
