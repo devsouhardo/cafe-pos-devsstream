@@ -1,6 +1,9 @@
 package com.devsstream.cafepos.domain
 
+import kotlinx.serialization.Serializable
+
 /** What the cashier picked for one product. [options] maps an option id to its units, always 1 or more. */
+@Serializable
 data class Selection(val sizeId: String? = null, val options: Map<String, Int> = emptyMap()) {
     init {
         require(options.values.all { it > 0 }) { "Leave out options that are not taken: $options" }

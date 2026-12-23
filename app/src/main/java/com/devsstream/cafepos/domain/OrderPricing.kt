@@ -1,6 +1,9 @@
 package com.devsstream.cafepos.domain
 
+import kotlinx.serialization.Serializable
+
 /** One line of the cart. */
+@Serializable
 data class OrderLine(val productId: String, val selection: Selection, val quantity: Int) {
     init {
         require(quantity > 0) { "Remove the line instead of setting its quantity to $quantity" }

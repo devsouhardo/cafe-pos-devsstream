@@ -8,5 +8,52 @@
     <string name="menu_version">Menu version %1$d</string>
     <string name="refresh">Refresh</string>
     <string name="refreshing">Refreshing</string>
-    <string name="refresh_failed">Could not refresh. Showing the last saved menu.</string>
+    <string name="refresh_offline">No connection. Showing the last saved menu.</string>
+    <string name="refresh_failed">The server could not send the menu. Showing the last saved one.</string>
+    <string name="back">Back</string>
+    <string name="fewer">Fewer: %1$s</string>
+    <string name="more">More: %1$s</string>
+    <string name="quantity">Quantity</string>
+
+    <string name="size">Size</string>
+    <string name="extra_price">%1$s (+%2$s)</string>
+    <string name="add_to_order">Add to order</string>
+    <string name="save_changes">Save changes</string>
+    <string name="remove_unavailable">Remove unavailable choices</string>
+    <string name="product_gone">%1$s is no longer on the menu</string>
+
+    <string name="cart">Cart</string>
+    <string name="open_cart">Cart: %1$s</string>
+    <plurals name="items">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <string name="cart_empty">The cart is empty. Choose something from the menu.</string>
+    <string name="line_price">%1$d × %2$s</string>
+    <string name="option_quantity">%1$s ×%2$d</string>
+    <string name="edit">Edit</string>
+    <string name="remove">Remove</string>
+    <string name="line_action">%1$s: %2$s</string>
+    <string name="cart_needs_changes">The menu has changed. Edit or remove the marked items to see the total.</string>
+    <string name="time_unknown">Prices need the time from the server. Connect, then refresh.</string>
+
+    <string name="coupon">Coupon</string>
+    <string name="apply">Apply</string>
+    <string name="coupon_applied">Coupon %1$s applied</string>
+    <string name="coupon_not_best">Coupon %1$s is valid, but another discount is as good or better</string>
+    <string name="coupon_expired">Coupon %1$s has expired</string>
+    <string name="coupon_unknown">There is no coupon %1$s</string>
+
+    <string name="cheapest_free">Cheapest free</string>
+    <string name="happy_hour">Happy hour</string>
+    <string name="with_ids">%1$s (%2$s)</string>
+    <string name="subtotal">Subtotal</string>
+    <string name="no_order_discount">Order discount</string>
+    <string name="threshold_discount">%1$s or more</string>
+    <string name="coupon_discount">Coupon %1$s</string>
+    <string name="minus">−%1$s</string>
+    <string name="vat">VAT %1$s%%</string>
+    <string name="payable">Payable, in whole BDT</string>
+    <string name="checkout">Checkout</string>
+    <string name="prices_fixed">These prices are fixed for this order. Go back to change it.</string>
 </resources>
