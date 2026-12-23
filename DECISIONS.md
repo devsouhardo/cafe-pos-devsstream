@@ -31,7 +31,7 @@ _Pending: write before #11._
 
 - **Unsynced orders keep their sale prices:** when checkout starts, the names, prices, discounts, VAT and catalog version are copied into the order. The screen, the receipt and every upload attempt read that copy, never the catalog. A Latte sold at 220 BDT under version 1 is still shown, printed and sent at 220 with `catalogVersion = 1` after version 2 arrives, because that is what the customer paid.
 - **Open cart:** nothing is agreed yet, so the whole cart is priced with the active catalog and follows a refresh until checkout starts. One order never mixes two versions. A line whose product, size or option is gone must be changed or removed first.
-- **Refresh:** the app asks for the catalog when it opens and when the cashier taps Refresh. A good reply replaces the saved catalog in one write, and a failed one changes nothing, so the last good catalog keeps working offline.
+- **Refresh:** the app asks for the catalog when it starts and when the cashier taps Refresh. A good reply replaces the saved catalog in one write, and a failed one changes nothing, so the last good catalog keeps working offline.
 - **First launch:** there is no built-in menu, since it could be out of date and orders need server time anyway (D1). The app shows "Loading menu", or an explanation with Try again until the first call succeeds.
 
 ### D6. Room schema and JSON shapes
