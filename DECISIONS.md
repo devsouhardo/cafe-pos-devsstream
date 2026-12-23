@@ -56,7 +56,12 @@ By hand: 5% of 940.50 BDT is 94,050 × 500 ÷ 10,000 = 4,702.5 poisha. That is e
 
 ### C2. Card callback: once, twice, never, after cancellation
 
-_Pending: answer before #10._
+Each charge has one empty result slot. The first answer fills it, whichever thread it comes from, and every later answer is ignored.
+
+- **(a) Once:** the callback fills the slot and the waiting checkout gets Approved with its auth code, or Declined with its reason.
+- **(b) Twice:** the first callback fills the slot. The second finds it full and does nothing, so there is one result and one payment.
+- **(c) Never:** after 15 seconds the app asks the terminal for the status of that ref, which never charges. APPROVED or DECLINED is the result, without an auth code or reason because the status has none. NOT_FOUND is Unknown, not a decline: the money may have been taken, so the app does not charge again. If the callback arrives during this check, whichever fills the slot first wins.
+- **(d) After cancellation:** cancelling stops the waiting, not the terminal, so the money may still be taken. The late callback fills a slot nobody reads: nothing crashes, and nothing is saved from it. The payment is still `PENDING` on disk with its ref (D3), so the app asks for its status later instead of charging again.
 
 ### C3. The POST reaches the server but the app is killed before the response
 
