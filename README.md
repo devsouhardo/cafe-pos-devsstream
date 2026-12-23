@@ -12,7 +12,7 @@ Point the build at the SDK with `ANDROID_HOME`, or with `sdk.dir` in `local.prop
 ./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Design choices are in [DECISIONS.md](DECISIONS.md).
+Design choices are in [DECISIONS.md](DECISIONS.md). [TESTING.md](TESTING.md) lists the test for each TC, how to run the suite with a changed catalog, and the results on a device.
 
 ## Fake API and test controls
 
