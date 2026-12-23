@@ -29,7 +29,11 @@ Each checkpoint is answered by hand, without code.
 
 ### D4. Split payment: tender order and a decline after cash is taken
 
-_Pending: write before #11._
+- **Card first, cash last:** a card can be declined and the terminal has no refund, while cash can always be handed back. A card may cover all or part of what is due, in whole BDT. Cash must cover everything still due, so taking it always finishes the order. For 1,094 BDT: 600 by card, then 500 cash, which pays the last 494 and gives 6 change.
+- **Cash and change:** the payment stores the part applied to the sale (494) and the cash handed over (500). Change is the difference, and is never counted as sales.
+- **Cash handed over before a card decline:** the app has not recorded it, because it takes cash only when that finishes the order. The cashier keeps it aside until the card is settled. After a decline they take cash for the full amount due, try a card again, or hand the cash back and cancel.
+- **Decline after another card was approved:** the approved part stays and only the rest is due, by card or cash. The order can no longer be cancelled, as the app cannot return card money.
+- **Cancelling:** going back from checkout after nothing but declines marks the order `CANCELLED` and returns to the same cart. Checking out again starts a new order.
 
 ### D5. Catalog changes while orders are unsynced: which prices are sent and printed
 

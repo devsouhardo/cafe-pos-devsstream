@@ -1,11 +1,21 @@
 package com.devsstream.cafepos.ui.order
 
+import android.database.SQLException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.devsstream.cafepos.data.catalog.CatalogRepository
 import com.devsstream.cafepos.data.catalog.RefreshResult
+import com.devsstream.cafepos.data.order.OrderRepository
+import com.devsstream.cafepos.data.order.OrderWithDetails
+import com.devsstream.cafepos.data.order.PaymentEntity
+import com.devsstream.cafepos.data.order.hasOnlyDeclines
+import com.devsstream.cafepos.data.order.isUnresolved
+import com.devsstream.cafepos.data.order.newOrder
+import com.devsstream.cafepos.data.order.receiptNumber
+import com.devsstream.cafepos.data.terminal.CardTerminal
 import com.devsstream.cafepos.data.time.ServerClock
+import com.devsstream.cafepos.domain.CardResult
 import com.devsstream.cafepos.domain.Catalog
 import com.devsstream.cafepos.domain.OrderLine
 import com.devsstream.cafepos.domain.PricedOrder
@@ -76,13 +86,28 @@ data class CheckedLine(val cartLine: CartLine, val onMenu: Boolean, val violatio
     val canBeSold get() = onMenu && violations.isEmpty()
 }
 
-/** The order as it was when checkout started. A later catalog or hour does not change it. See D5. */
-data class Checkout(val order: PricedOrder, val catalog: Catalog, val startedAt: Long)
+/** [sale] keeps the prices from when checkout started. A later catalog or hour does not change it. See D5. */
+data class Checkout(
+    val sale: OrderWithDetails,
+    /** A payment is being taken or saved. Nothing else can be started. */
+    val working: Boolean = false,
+    /** The last step could not be saved. */
+    val saveFailed: Boolean = false,
+) {
+    val isPaid get() = sale.order.receiptNumber != null
+
+    val unresolvedCard: PaymentEntity? get() = sale.payments.find { it.isUnresolved }
+
+    /** Not once a card payment was approved or may still be, because it cannot be refunded. */
+    val canLeave get() = !working && (isPaid || sale.hasOnlyDeclines)
+}
 
 @HiltViewModel
 class OrderViewModel @Inject constructor(
     private val catalogs: CatalogRepository,
     private val clock: ServerClock,
+    private val orders: OrderRepository,
+    private val terminal: CardTerminal,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
 
@@ -180,18 +205,78 @@ class OrderViewModel @Inject constructor(
 
     /** Prices the order once more, so that the whole of it belongs to the moment checkout started. */
     fun startCheckout() {
+        if (checkout.value != null) return
         val catalog = state.value.catalog ?: return
         val now = clock.now() ?: return
         val cart = checkCart(entry.value, catalog, now)
-        if (cart.priced != null && cart.canCheckOut) checkout.value = Checkout(cart.priced, catalog, now)
+        if (cart.priced != null && cart.canCheckOut) {
+            checkout.value = Checkout(newOrder(cart.priced, catalog.version, now))
+        }
+    }
+
+    fun payCash(tendered: Long) = pay { sale -> orders.payCash(sale, tendered) }
+
+    /** Charges only after the attempt is on disk, and once per tap. */
+    fun payCard(amount: Long) = pay { sale ->
+        val payment = orders.startCard(sale, amount) ?: return@pay null
+        // From here on the card is unresolved, also when saving the result fails.
+        checkout.value = checkout.value?.copy(sale = sale.copy(payments = sale.payments + payment))
+        val ref = checkNotNull(payment.cardRef)
+        orders.settleCard(ref, terminal.charge(amount, ref))
+    }
+
+    /** Asks the terminal again about the unresolved card. Never charges. */
+    fun checkCard() = settleUnresolved { terminal.status(it) }
+
+    /** For when the app cannot find out, but the cashier can read the result on the terminal. */
+    fun recordCard(approved: Boolean) = settleUnresolved {
+        if (approved) CardResult.Approved(authCode = null) else CardResult.Declined(reason = null)
+    }
+
+    private fun settleUnresolved(result: (cardRef: String) -> CardResult) {
+        val ref = checkout.value?.unresolvedCard?.cardRef ?: return
+        pay { orders.settleCard(ref, result(ref)) }
+    }
+
+    /** Runs one payment step at a time. [step] returns the saved order, or null when nothing was saved. */
+    private fun pay(step: suspend (OrderWithDetails) -> OrderWithDetails?) {
+        val before = checkout.value ?: return
+        if (before.working || before.isPaid) return
+        checkout.value = before.copy(working = true, saveFailed = false)
+        viewModelScope.launch {
+            val saved = try {
+                step(before.sale)
+            } catch (_: SQLException) {
+                null
+            }
+            checkout.value = checkout.value?.let {
+                Checkout(sale = saved ?: it.sale, saveFailed = saved == null)
+            }
+            // The next order starts with an empty cart, even if the app closes on the receipt.
+            if (checkout.value?.isPaid == true) change { Entry() }
+        }
     }
 
     /** Leaves the screen on top. Edits that were not saved are dropped. */
     fun back() {
-        if (checkout.value != null) {
-            checkout.value = null
-        } else {
-            change { if (draft != null) copy(draft = null) else copy(cartOpen = false) }
+        val open = checkout.value
+        when {
+            open == null -> change { if (draft != null) copy(draft = null) else copy(cartOpen = false) }
+            !open.canLeave -> Unit
+            open.isPaid || open.sale.payments.isEmpty() -> checkout.value = null
+            else -> cancel(open)
+        }
+    }
+
+    private fun cancel(open: Checkout) {
+        checkout.value = open.copy(working = true, saveFailed = false)
+        viewModelScope.launch {
+            val cancelled = try {
+                orders.cancel(open.sale)
+            } catch (_: SQLException) {
+                false
+            }
+            checkout.value = if (cancelled) null else open.copy(saveFailed = true)
         }
     }
 
