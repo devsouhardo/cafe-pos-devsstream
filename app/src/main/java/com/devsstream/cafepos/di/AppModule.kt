@@ -13,6 +13,7 @@ import com.devsstream.cafepos.data.order.OrderDao
 import com.devsstream.cafepos.data.time.AndroidDeviceClock
 import com.devsstream.cafepos.data.time.DeviceClock
 import com.devsstream.cafepos.data.time.ServerClock
+import com.devsstream.terminal.LegacyCardTerminal
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -48,6 +49,11 @@ object AppModule {
     @Provides
     @Singleton
     fun cafeApi(server: FakeCafeApi, clock: ServerClock): CafeApi = ClockUpdatingApi(server, clock)
+
+    /** One for the whole app, because it only remembers the charges made through the same instance. */
+    @Provides
+    @Singleton
+    fun legacyCardTerminal(): LegacyCardTerminal = LegacyCardTerminal()
 
     @Provides
     fun workManager(@ApplicationContext context: Context): WorkManager =

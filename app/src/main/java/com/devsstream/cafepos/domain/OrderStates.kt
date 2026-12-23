@@ -30,8 +30,11 @@ enum class Tender { CASH, CARD }
 
 /** What the terminal said about one card charge. */
 sealed interface CardResult {
-    data class Approved(val authCode: String) : CardResult
-    data class Declined(val reason: String) : CardResult
+    /** [authCode] is null when only a status check confirmed the approval. */
+    data class Approved(val authCode: String?) : CardResult
+
+    /** [reason] is null when only a status check confirmed the decline. */
+    data class Declined(val reason: String?) : CardResult
 
     /** Nobody can say yet whether money was taken. */
     data object Unknown : CardResult
