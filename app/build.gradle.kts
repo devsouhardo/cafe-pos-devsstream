@@ -28,6 +28,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions {
+        // Shows what tests print, such as the seed sales, when run with -Pprint.
+        unitTests.all { it.testLogging.showStandardStreams = providers.gradleProperty("print").isPresent }
+    }
 }
 
 dependencies {

@@ -121,6 +121,19 @@ class OrderRepository @Inject constructor(
         dao.find(clientOrderId)
     }
 
+    /**
+     * Adds [sales] that were paid, at their createdAt, and synced before they reached this phone. Each
+     * gets the next receipt of its day, in the order given. One whose client id is already saved is
+     * skipped and takes no number.
+     */
+    suspend fun addSynced(sales: List<OrderWithDetails>) = database.withTransaction {
+        for (sale in sales) {
+            if (dao.find(sale.order.clientOrderId) != null) continue
+            val orderId = insert(sale.copy(order = sale.order.paid(sale.order.createdAt, OrderStatus.SYNCED)))
+            sale.payments.forEach { dao.insert(it.copy(orderId = orderId)) }
+        }
+    }
+
     /** Also saves the order itself when this is its first payment. */
     private suspend fun addPayment(
         seen: OrderWithDetails,
@@ -150,18 +163,23 @@ class OrderRepository @Inject constructor(
         return orderId
     }
 
-    /** Transactions that write run one at a time, so two orders cannot read the same last receipt. */
     private suspend fun finishIfCovered(clientOrderId: String, now: Long?) {
         val saved = dao.find(clientOrderId) ?: return
         if (now == null || saved.order.status != OrderStatus.AWAITING_PAYMENT || saved.due > 0) return
-        val date = businessDate(now)
-        dao.update(
-            saved.order.copy(
-                status = OrderStatus.PENDING_SYNC,
-                paidAt = now,
-                businessDate = date,
-                receiptSequence = (dao.lastReceiptSequence(date) ?: 0) + 1,
-            ),
+        dao.update(saved.order.paid(now, OrderStatus.PENDING_SYNC))
+    }
+
+    /**
+     * Takes the next receipt of the day. Save the result in the same transaction: those that write run
+     * one at a time, so two orders cannot read the same last receipt.
+     */
+    private suspend fun OrderEntity.paid(at: Long, status: OrderStatus): OrderEntity {
+        val date = businessDate(at)
+        return copy(
+            status = status,
+            paidAt = at,
+            businessDate = date,
+            receiptSequence = (dao.lastReceiptSequence(date) ?: 0) + 1,
         )
     }
 }
