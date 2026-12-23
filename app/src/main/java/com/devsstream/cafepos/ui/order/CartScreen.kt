@@ -124,13 +124,30 @@ private fun LineButton(label: Int, cartLine: CartLine, onClick: () -> Unit) {
 
 /** What was picked, and its price before promotions. */
 @Composable
-internal fun LineSummary(line: PricedLine) = Column {
-    AmountRow(line.product.name, formatBdt(line.lineTotal), MaterialTheme.typography.titleMedium)
-    val choices = listOfNotNull(line.size?.name) + line.options.map {
-        if (it.quantity == 1) it.option.name else stringResource(R.string.option_quantity, it.option.name, it.quantity)
+private fun LineSummary(line: PricedLine) = LineSummary(
+    name = line.product.name,
+    size = line.size?.name,
+    options = line.options.map { it.option.name to it.quantity },
+    quantity = line.quantity,
+    unitPrice = line.unitPrice,
+    lineTotal = line.lineTotal,
+)
+
+@Composable
+internal fun LineSummary(
+    name: String,
+    size: String?,
+    options: List<Pair<String, Int>>,
+    quantity: Int,
+    unitPrice: Long,
+    lineTotal: Long,
+) = Column {
+    AmountRow(name, formatBdt(lineTotal), MaterialTheme.typography.titleMedium)
+    val choices = listOfNotNull(size) + options.map { (option, units) ->
+        if (units == 1) option else stringResource(R.string.option_quantity, option, units)
     }
     if (choices.isNotEmpty()) Text(choices.joinToString())
-    Text(stringResource(R.string.line_price, line.quantity, formatBdt(line.unitPrice)))
+    Text(stringResource(R.string.line_price, quantity, formatBdt(unitPrice)))
 }
 
 @Composable
@@ -179,7 +196,7 @@ private fun Coupon(cart: CartState, catalog: Catalog, viewModel: OrderViewModel)
 
 /** Every step from the line totals to the payable. [catalog] must be the one [order] was priced with. */
 @Composable
-internal fun Breakdown(order: PricedOrder, catalog: Catalog) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun Breakdown(order: PricedOrder, catalog: Catalog) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     AmountRow(
         withIds(R.string.cheapest_free, catalog.promotions.filterIsInstance<Promotion.CheapestFree>()),
         minus(order.cheapestFreeDiscount),
@@ -216,15 +233,15 @@ private fun withIds(label: Int, promotions: List<Promotion>): String =
     }
 
 @Composable
-private fun minus(amount: Long): String =
+internal fun minus(amount: Long): String =
     if (amount == 0L) formatBdt(0) else stringResource(R.string.minus, formatBdt(amount))
 
 @Composable
-private fun AmountRow(label: String, amount: String, style: TextStyle = MaterialTheme.typography.bodyLarge) =
+internal fun AmountRow(label: String, amount: String, style: TextStyle = MaterialTheme.typography.bodyLarge) =
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Text(label, Modifier.weight(1f), style = style)
         Text(amount, style = style)
     }
 
 @Composable
-private fun Problem(message: String) = Text(message, color = MaterialTheme.colorScheme.error)
+internal fun Problem(message: String) = Text(message, color = MaterialTheme.colorScheme.error)

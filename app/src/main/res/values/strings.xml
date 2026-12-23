@@ -53,7 +53,36 @@
     <string name="coupon_discount">Coupon %1$s</string>
     <string name="minus">−%1$s</string>
     <string name="vat">VAT %1$s%%</string>
+    <string name="vat_amount">VAT</string>
     <string name="payable">Payable, in whole BDT</string>
     <string name="checkout">Checkout</string>
     <string name="prices_fixed">These prices are fixed for this order. Go back to change it.</string>
+    <string name="back_cancels">Going back cancels this order and keeps the cart.</string>
+    <string name="cannot_cancel">A card payment was taken, so this order cannot be cancelled. Take the rest by card or cash.</string>
+
+    <string name="due">Still to pay</string>
+    <string name="card">Card</string>
+    <string name="card_amount">Card amount, in whole BDT</string>
+    <string name="charge_card">Charge %1$s</string>
+    <string name="card_max">At most %1$s can be charged</string>
+    <string name="cash">Cash</string>
+    <string name="cash_received">Cash received, in whole BDT</string>
+    <string name="cash_last">Take card payments first. Cash has to cover the rest.</string>
+    <string name="cash_short">%1$s short</string>
+    <string name="take_cash">Take cash and finish</string>
+    <string name="cash_handed_over">Cash received</string>
+    <string name="change">Change</string>
+    <string name="card_declined">Card declined</string>
+    <string name="card_declined_reason">Card declined: %1$s</string>
+    <string name="card_waiting">Waiting for card</string>
+    <string name="card_unknown">Card result unknown, do not charge again</string>
+    <string name="card_unknown_help">Check again, or record the result shown on the terminal.</string>
+    <string name="check_again">Check again</string>
+    <string name="terminal_approved">Terminal shows approved</string>
+    <string name="terminal_declined">Terminal shows declined</string>
+    <string name="save_failed">This could not be saved. Try again.</string>
+    <string name="paid">Paid</string>
+    <string name="receipt">Receipt %1$s</string>
+    <string name="card_auth">Card (%1$s)</string>
+    <string name="new_order">New order</string>
 </resources>

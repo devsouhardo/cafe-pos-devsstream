@@ -28,18 +28,19 @@ class OrderRepository @Inject constructor(
 
     /**
      * Takes cash for what is still due on [order], which is the order as the cashier sees it: from
-     * [newOrder], or as last saved. Returns the order as it is now, or null when it is still unsaved
-     * because server time is not known.
+     * [newOrder], or as last saved. Cash is the last tender, so [tendered] must cover all of it. See
+     * decision D4. Returns the order as it is now, or null when it is still unsaved because server
+     * time is not known.
      */
     suspend fun payCash(order: OrderWithDetails, tendered: Long): OrderWithDetails? {
-        require(tendered > 0 || order.due == 0L) { "No cash was handed over" }
+        require(tendered >= order.due) { "$tendered in cash does not cover ${order.due}" }
         return database.withTransaction {
             val payment = addPayment(order) { orderId, now ->
                 PaymentEntity(
                     orderId = orderId,
                     tender = Tender.CASH,
                     status = PaymentStatus.APPROVED,
-                    amount = minOf(tendered, order.due),
+                    amount = order.due,
                     createdAt = now,
                     cashTendered = tendered,
                 )
@@ -92,6 +93,19 @@ class OrderRepository @Inject constructor(
             }
             checkNotNull(dao.find(clientOrderId))
         }
+
+    /**
+     * Gives up on [order]. Returns false, and changes nothing, when it is paid or when a card payment
+     * was approved or may still be, because the terminal has no refund.
+     */
+    suspend fun cancel(order: OrderWithDetails): Boolean = database.withTransaction {
+        val saved = dao.find(order.order.clientOrderId) ?: return@withTransaction true
+        if (saved.order.status != OrderStatus.AWAITING_PAYMENT || !saved.hasOnlyDeclines) {
+            return@withTransaction false
+        }
+        dao.update(saved.order.copy(status = OrderStatus.CANCELLED))
+        true
+    }
 
     /** Gives a fully covered order its receipt if it had to wait for server time. */
     suspend fun finish(clientOrderId: String): OrderWithDetails? = database.withTransaction {
@@ -147,8 +161,17 @@ class OrderRepository @Inject constructor(
 val OrderWithDetails.due: Long
     get() = order.payable - payments.filter { it.status == PaymentStatus.APPROVED }.sumOf { it.amount }
 
-private val PaymentEntity.isUnresolved: Boolean
+/** True before any payment too. */
+val OrderWithDetails.hasOnlyDeclines: Boolean
+    get() = payments.all { it.status == PaymentStatus.DECLINED }
+
+/** Money may have been taken, so nothing else can be charged until this is settled. */
+val PaymentEntity.isUnresolved: Boolean
     get() = status == PaymentStatus.PENDING || status == PaymentStatus.UNKNOWN
+
+/** Cash to hand back. It is not part of the sale. */
+val PaymentEntity.change: Long
+    get() = (cashTendered ?: amount) - amount
 
 /**
  * Copies [priced] into an order with a client id of its own. Call it once, when checkout starts.

@@ -36,19 +36,19 @@ fun OrderScreen(viewModel: OrderViewModel = hiltViewModel()) {
     BackHandler(checkout != null || editor != null || state.cartOpen, viewModel::back)
     when {
         catalog == null -> FirstLaunchScreen(state.refresh, viewModel::refresh)
-        checkout != null -> CheckoutScreen(checkout, viewModel::back)
+        checkout != null -> CheckoutScreen(checkout, viewModel)
         editor != null -> EditorScreen(editor, catalog, viewModel)
         state.cartOpen -> CartScreen(state.cart, catalog, state.refresh, viewModel)
         else -> MenuScreen(catalog, state.refresh, state.cart, viewModel)
     }
 }
 
-/** A page below the menu. */
+/** A page below the menu. It has no Back button when [onBack] is null. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Page(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -56,7 +56,7 @@ internal fun Page(
         topBar = {
             TopAppBar(
                 title = { Text(title) },
-                navigationIcon = { TextButton(onBack) { Text(stringResource(R.string.back)) } },
+                navigationIcon = { if (onBack != null) TextButton(onBack) { Text(stringResource(R.string.back)) } },
             )
         },
         bottomBar = bottomBar,
