@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Café POS</string>
+    <string name="setup_checking">Checking local storage and background work…</string>
+    <string name="setup_ready">Local storage and background work are ready</string>
+</resources>
