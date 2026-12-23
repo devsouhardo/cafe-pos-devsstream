@@ -23,9 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,15 +51,15 @@ class CatalogRepositoryTest {
     @Test
     fun `a failed refresh keeps the last good catalog`() = runTest {
         server.force(FakeOutcome.IO_EXCEPTION)
-        assertFalse(catalogs.refresh())
+        assertEquals(RefreshResult.OFFLINE, catalogs.refresh())
         assertNull(catalogs.catalog.first())
 
         server.force(FakeOutcome.SUCCESS)
-        assertTrue(catalogs.refresh())
+        assertEquals(RefreshResult.UPDATED, catalogs.refresh())
 
         server.useCatalogVersion(2)
         server.force(FakeOutcome.IO_EXCEPTION)
-        assertFalse(catalogs.refresh())
+        assertEquals(RefreshResult.OFFLINE, catalogs.refresh())
         assertEquals(fakeCatalog(version = 1), catalogs.catalog.first())
     }
 
