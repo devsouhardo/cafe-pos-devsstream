@@ -6,21 +6,15 @@ import androidx.room.Room
 import com.devsstream.cafepos.data.api.CatalogResponse
 import com.devsstream.cafepos.data.api.OrderRequest
 import com.devsstream.cafepos.data.catalog.CatalogCache
+import com.devsstream.cafepos.data.fake.fakeCatalog
 import com.devsstream.cafepos.data.order.OrderEntity
 import com.devsstream.cafepos.data.order.OrderLineEntity
 import com.devsstream.cafepos.data.order.OrderLineOptionEntity
 import com.devsstream.cafepos.data.order.OrderLineSize
 import com.devsstream.cafepos.data.order.PaymentEntity
 import com.devsstream.cafepos.data.order.toRequest
-import com.devsstream.cafepos.domain.Catalog
-import com.devsstream.cafepos.domain.ModifierGroup
-import com.devsstream.cafepos.domain.ModifierOption
-import com.devsstream.cafepos.domain.OptionRule
 import com.devsstream.cafepos.domain.OrderStatus
 import com.devsstream.cafepos.domain.PaymentStatus
-import com.devsstream.cafepos.domain.Product
-import com.devsstream.cafepos.domain.ProductSize
-import com.devsstream.cafepos.domain.Promotion
 import com.devsstream.cafepos.domain.Tender
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -117,14 +111,15 @@ class ContractRoundTripTest {
 
     @Test
     fun `a catalog with other ids and limits survives JSON and storage`() = runTest {
-        val response = CatalogResponse(serverTime = PAID_AT, catalog = OTHER_CATALOG)
+        val otherMenu = fakeCatalog(version = 3)
+        val response = CatalogResponse(serverTime = PAID_AT, catalog = otherMenu)
         val received = Json.decodeFromString<CatalogResponse>(Json.encodeToString(response))
         assertEquals(response, received)
 
         val dao = database.catalogDao()
-        dao.save(CatalogCache(OTHER_CATALOG.copy(version = 41, products = emptyList())))
+        dao.save(CatalogCache(otherMenu.copy(version = 41, products = emptyList())))
         dao.save(CatalogCache(received.catalog))
-        assertEquals(OTHER_CATALOG, dao.observe().first()?.catalog)
+        assertEquals(otherMenu, dao.observe().first()?.catalog)
     }
 
     @Test
@@ -192,44 +187,5 @@ class ContractRoundTripTest {
     private companion object {
         const val CREATED_AT = 1_795_167_000_000 // 20 Nov 2026 15:30 in Dhaka
         const val PAID_AT = CREATED_AT + 60_000
-
-        val OTHER_CATALOG = Catalog(
-            version = 42,
-            vatBasisPoints = 750,
-            products = listOf(
-                Product(
-                    id = "p-901",
-                    name = "Mocha",
-                    category = "HOT",
-                    basePrice = 199_50,
-                    sizes = listOf(ProductSize("s-1", "Tall", 15_25)),
-                    modifierGroupIds = listOf("g-5"),
-                ),
-                Product(id = "p-902", name = "Muffin", category = "SWEET", basePrice = 90_00),
-            ),
-            modifierGroups = listOf(
-                ModifierGroup(
-                    id = "g-5",
-                    name = "Extras",
-                    max = 5,
-                    maxDistinct = 3,
-                    maxPerOption = 4,
-                    options = listOf(
-                        ModifierOption("o-1", "Cocoa", 12_00),
-                        ModifierOption("o-2", "Soy", 20_00),
-                    ),
-                ),
-            ),
-            rules = listOf(
-                OptionRule.Requires("r-7", "o-1", listOf("o-2")),
-                OptionRule.Excludes("r-8", "o-2", listOf("o-1")),
-            ),
-            promotions = listOf(
-                Promotion.CheapestFree("m-1", "SWEET", groupSize = 4),
-                Promotion.HappyHour("m-2", "HOT", basisPoints = 1_250, startMinute = 570, endMinute = 630),
-                Promotion.Threshold("m-3", minSubtotal = 500_00, amount = 25_00),
-                Promotion.Coupon("m-4", "NEW", basisPoints = 2_000, maxDiscount = 300_00, expiresAt = PAID_AT),
-            ),
-        )
     }
 }

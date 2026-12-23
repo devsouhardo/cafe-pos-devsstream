@@ -150,6 +150,7 @@ private fun CatalogControls(server: FakeCafeApi) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ server.useCatalogVersion(1) }, enabled = version != 1) { Text("Use version 1") }
             Button({ server.useCatalogVersion(2) }, enabled = version != 2) { Text("Use version 2") }
+            Button({ server.useCatalogVersion(3) }, enabled = version != 3) { Text("Use version 3") }
         }
     }
 }
