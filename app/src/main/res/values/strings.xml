@@ -105,4 +105,20 @@
     <string name="failed_tries">Failed upload tries</string>
     <string name="server_order_no">Server order number: %1$s</string>
     <string name="retry_upload">Retry upload</string>
+
+    <string name="daily_summary">Daily summary</string>
+    <string name="today">Today</string>
+    <string name="today_date">Today, %1$s</string>
+    <string name="previous_day">Previous day</string>
+    <string name="next_day">Next day</string>
+    <string name="choose_day">Choose a day</string>
+    <string name="show_day">Show day</string>
+    <string name="close">Close</string>
+    <string name="day_unknown">Today needs the time from the server. Connect, then refresh the menu, or choose a day.</string>
+    <string name="no_sales">There are no sales on this day.</string>
+    <string name="total_payable">Total payable</string>
+    <string name="paid_orders">Paid orders</string>
+    <string name="top_item">Top item</string>
+    <string name="none">None</string>
+    <string name="day_unsynced">Not synced on this day</string>
 </resources>

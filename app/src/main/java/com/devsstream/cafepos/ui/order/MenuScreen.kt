@@ -63,6 +63,7 @@ internal fun MenuScreen(
     unsynced: Int,
     viewModel: OrderViewModel,
     onOpenHistory: () -> Unit,
+    onOpenSummary: () -> Unit,
 ) = Scaffold(
     bottomBar = { if (cart.lines.isNotEmpty()) CartBar(cart, viewModel::openCart) },
 ) { padding ->
@@ -79,14 +80,17 @@ internal fun MenuScreen(
             RefreshButton(refresh, viewModel::refresh)
         }
         RefreshProblem(refresh, Modifier.padding(horizontal = 16.dp))
-        OutlinedButton(onOpenHistory, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Text(
-                if (unsynced == 0) {
-                    stringResource(R.string.orders)
-                } else {
-                    stringResource(R.string.orders_unsynced, unsynced)
-                },
-            )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onOpenHistory, Modifier.weight(1f)) {
+                Text(
+                    if (unsynced == 0) {
+                        stringResource(R.string.orders)
+                    } else {
+                        stringResource(R.string.orders_unsynced, unsynced)
+                    },
+                )
+            }
+            OutlinedButton(onOpenSummary, Modifier.weight(1f)) { Text(stringResource(R.string.daily_summary)) }
         }
         LazyColumn {
             catalog.products.groupBy { it.category }.forEach { (category, products) ->

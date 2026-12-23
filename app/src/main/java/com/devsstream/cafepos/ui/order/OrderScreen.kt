@@ -28,7 +28,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsstream.cafepos.R
 
-/** Shows the menu, the order history, the product editor, the cart or checkout, whichever is on top. */
+/** Shows the menu, the order history, the daily summary, the product editor, the cart or checkout, whichever is on top. */
 @Composable
 fun OrderScreen(viewModel: OrderViewModel = hiltViewModel(), history: HistoryViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -37,6 +37,7 @@ fun OrderScreen(viewModel: OrderViewModel = hiltViewModel(), history: HistoryVie
     val checkout = state.checkout
     val unsynced by history.unsynced.collectAsStateWithLifecycle()
     var historyOpen by rememberSaveable { mutableStateOf(false) }
+    var summaryOpen by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(checkout != null || editor != null || state.cartOpen, viewModel::back)
     when {
@@ -45,7 +46,16 @@ fun OrderScreen(viewModel: OrderViewModel = hiltViewModel(), history: HistoryVie
         editor != null -> EditorScreen(editor, catalog, viewModel)
         state.cartOpen -> CartScreen(state.cart, catalog, state.refresh, viewModel)
         historyOpen -> HistoryScreen(history, unsynced) { historyOpen = false }
-        else -> MenuScreen(catalog, state.refresh, state.cart, unsynced, viewModel) { historyOpen = true }
+        summaryOpen -> SummaryScreen { summaryOpen = false }
+        else -> MenuScreen(
+            catalog,
+            state.refresh,
+            state.cart,
+            unsynced,
+            viewModel,
+            onOpenHistory = { historyOpen = true },
+            onOpenSummary = { summaryOpen = true },
+        )
     }
 }
 
