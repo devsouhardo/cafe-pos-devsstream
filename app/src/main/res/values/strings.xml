@@ -88,4 +88,21 @@
     <string name="receipt">Receipt %1$s</string>
     <string name="card_auth">Card (%1$s)</string>
     <string name="new_order">New order</string>
+
+    <string name="orders">Orders</string>
+    <string name="orders_unsynced">Orders · %1$d not synced</string>
+    <string name="unsynced_count">Not synced: %1$d</string>
+    <string name="history_empty">There are no orders yet.</string>
+    <string name="order">Order</string>
+    <string name="no_receipt">No receipt</string>
+    <string name="status_awaiting_payment">Payment not finished</string>
+    <string name="status_cancelled">Cancelled</string>
+    <string name="status_pending_sync">Paid, not synced</string>
+    <string name="status_synced">Synced</string>
+    <string name="status_failed">Upload failed</string>
+    <string name="pending_sync_help">The sale is complete. It uploads by itself when there is a connection.</string>
+    <string name="failed_help">The sale is complete and the receipt is valid. Retry only uploads the order again. It never charges the customer.</string>
+    <string name="failed_tries">Failed upload tries</string>
+    <string name="server_order_no">Server order number: %1$s</string>
+    <string name="retry_upload">Retry upload</string>
 </resources>

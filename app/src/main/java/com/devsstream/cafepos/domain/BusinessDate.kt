@@ -10,9 +10,14 @@ import java.util.TimeZone
 private val DHAKA = TimeZone.getTimeZone("Asia/Dhaka")
 
 /** The Asia/Dhaka day that [serverTime] falls on, as yyyy-MM-dd. */
-fun businessDate(serverTime: Long): String =
+fun businessDate(serverTime: Long): String = format(serverTime, "yyyy-MM-dd")
+
+/** Date and time in Asia/Dhaka, as yyyy-MM-dd HH:mm. */
+fun businessDateTime(serverTime: Long): String = format(serverTime, "yyyy-MM-dd HH:mm")
+
+private fun format(serverTime: Long, pattern: String): String =
     // A new formatter each time, because SimpleDateFormat is not thread-safe.
-    SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+    SimpleDateFormat(pattern, Locale.ROOT)
         .apply { timeZone = DHAKA }
         .format(Date(serverTime))
 

@@ -14,6 +14,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,7 +60,9 @@ internal fun MenuScreen(
     catalog: Catalog,
     refresh: RefreshResult?,
     cart: CartState,
+    unsynced: Int,
     viewModel: OrderViewModel,
+    onOpenHistory: () -> Unit,
 ) = Scaffold(
     bottomBar = { if (cart.lines.isNotEmpty()) CartBar(cart, viewModel::openCart) },
 ) { padding ->
@@ -76,6 +79,15 @@ internal fun MenuScreen(
             RefreshButton(refresh, viewModel::refresh)
         }
         RefreshProblem(refresh, Modifier.padding(horizontal = 16.dp))
+        OutlinedButton(onOpenHistory, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Text(
+                if (unsynced == 0) {
+                    stringResource(R.string.orders)
+                } else {
+                    stringResource(R.string.orders_unsynced, unsynced)
+                },
+            )
+        }
         LazyColumn {
             catalog.products.groupBy { it.category }.forEach { (category, products) ->
                 item(key = "category $category") {
