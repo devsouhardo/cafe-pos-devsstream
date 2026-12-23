@@ -57,6 +57,9 @@ Each checkpoint is answered by hand, without code.
 - **Units:** money is Long poisha, percentages are basis points (5% = 500), times are epoch milliseconds in server time, and the business date is `yyyy-MM-dd` in Asia/Dhaka.
 - **Seed sales (Appendix B):** every app start adds O1-O6 with fixed client ids, `seed-20261120-O1` to `-O6`, in one transaction, and skips any that are already saved. They are saved as `SYNCED`, with the number the server would give, because they are past sales: they never enter the upload queue or the not synced count, and the fake server does not get them. No terminal is called, so the card payments have a ref but no auth code.
 - **Seed receipts:** they take the next numbers of 20 November in server time order (O1, O5, O2, O6, O3, O4), like any other sale. A new database gives them 0001-0006 and the next sale that day 0007. If that day already has sales, those keep their numbers and the seeds follow. A skipped seed takes no number.
+- **Daily summary:** one query over the orders of one business date, so every figure comes from the same moment. An order has a business date only once it is paid, so unfinished and cancelled ones are left out. Payable, units and tenders are each added up on their own, so an order with many lines or payments is counted once. Cash and card are the approved amounts, without change.
+- **Top item:** the product with the most units, all sizes together and free units included. In a tie, the first name in the alphabet is shown.
+- **Which day:** the server's day in Dhaka, moving on at midnight, until the cashier picks another. "Not synced" here covers only the day shown; the menu and the order history count every day.
 
 ## Checkpoints
 
