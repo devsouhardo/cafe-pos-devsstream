@@ -21,6 +21,7 @@ import com.devsstream.cafepos.data.api.OrderResponse
 import com.devsstream.cafepos.data.fake.FakeCafeApi
 import com.devsstream.cafepos.data.fake.FakeOutcome
 import com.devsstream.cafepos.data.fake.FakeServerClock
+import com.devsstream.cafepos.data.fake.SeedSales
 import com.devsstream.cafepos.data.fake.fakeCatalog
 import com.devsstream.cafepos.data.order.OrderRepository
 import com.devsstream.cafepos.data.order.OrderWithDetails
@@ -121,11 +122,16 @@ class OrderUploadTest {
     fun `TC-14 three offline sales upload in order once the network returns`() = runBlocking {
         val scheduler = startWorkManager()
         val watching = launch(Dispatchers.Default) { scheduler.watchQueue() }
+        // The seed sales of the same day are already synced, so they must not change anything here.
+        SeedSales(orders).load()
+        assertEquals(0, database.orderDao().observeUnsyncedCount().first())
         val sales = List(3) {
             sell().also { _ -> awaitWork { works -> works.size == it + 1 } }
         }
         watching.cancel()
 
+        assertEquals(3, works().size)
+        assertEquals(3, database.orderDao().observeUnsyncedCount().first())
         assertEquals(NetworkType.CONNECTED, works().first().constraints.requiredNetworkType)
         assertEquals(emptyList<String>(), posts)
 
