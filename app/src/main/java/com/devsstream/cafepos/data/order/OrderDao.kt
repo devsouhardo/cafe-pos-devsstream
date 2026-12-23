@@ -45,6 +45,15 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE status = 'AWAITING_PAYMENT' ORDER BY id")
     suspend fun findUnfinished(): List<OrderWithDetails>
 
+    /** The next order to upload. */
+    @Transaction
+    @Query("SELECT * FROM orders WHERE status = 'PENDING_SYNC' ORDER BY id LIMIT 1")
+    suspend fun findNextUpload(): OrderWithDetails?
+
+    /** The last order in the upload queue, or null when the queue is empty. */
+    @Query("SELECT MAX(id) FROM orders WHERE status = 'PENDING_SYNC'")
+    fun observeLastUpload(): Flow<Long?>
+
     /** The paid orders of one day, by receipt. An order has no business date until it is paid. */
     @Transaction
     @Query("SELECT * FROM orders WHERE businessDate = :businessDate ORDER BY receiptSequence")
