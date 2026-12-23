@@ -21,7 +21,11 @@ Each checkpoint is answered by hand, without code.
 
 ### D3. When the client order id and card ref are created and stored
 
-_Pending: write before #9._
+- **Client order id:** a random UUID, created once when checkout starts, together with the fixed prices. Nothing is stored yet, because no money has moved: going back or losing the app here returns to the cart. The first payment writes the order, its lines and that payment in one transaction. Every later step and upload uses the stored id.
+- **Card ref:** a new random UUID for each attempt. It is committed as a `PENDING` payment first, and only then is the terminal called. If the app dies at any point after that, the ref is on disk and the app asks the terminal about it instead of charging again.
+- **Paid:** the last approval, `PENDING_SYNC`, `paidAt`, the business date and the receipt number are one transaction, and Done is shown only after it commits. If it fails, a card stays `PENDING` and is checked again; for cash the cashier taps again.
+- **Repeated events:** a payment is accepted only if the order's payments are still the ones the cashier was looking at, and no card is unresolved. A second tap or a second card callback changes nothing.
+- **Card approved after a reboot, still offline:** the approval is saved at once, but the order gets its date and receipt only when server time is known again (D1).
 
 ### D4. Split payment: tender order and a decline after cash is taken
 
