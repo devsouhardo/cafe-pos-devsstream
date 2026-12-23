@@ -4,6 +4,8 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface OrderDao {
@@ -22,4 +24,29 @@ interface OrderDao {
     @Transaction
     @Query("SELECT * FROM orders WHERE clientOrderId = :clientOrderId")
     suspend fun find(clientOrderId: String): OrderWithDetails?
+
+    @Update
+    suspend fun update(order: OrderEntity)
+
+    @Update
+    suspend fun update(payment: PaymentEntity)
+
+    @Query("SELECT * FROM payments WHERE cardRef = :cardRef")
+    suspend fun findPayment(cardRef: String): PaymentEntity?
+
+    @Query("SELECT clientOrderId FROM orders WHERE id = :orderId")
+    suspend fun clientOrderId(orderId: Long): String
+
+    @Query("SELECT MAX(receiptSequence) FROM orders WHERE businessDate = :businessDate")
+    suspend fun lastReceiptSequence(businessDate: String): Int?
+
+    /** Orders whose payment was interrupted, oldest first. */
+    @Transaction
+    @Query("SELECT * FROM orders WHERE status = 'AWAITING_PAYMENT' ORDER BY id")
+    suspend fun findUnfinished(): List<OrderWithDetails>
+
+    /** The paid orders of one day, by receipt. An order has no business date until it is paid. */
+    @Transaction
+    @Query("SELECT * FROM orders WHERE businessDate = :businessDate ORDER BY receiptSequence")
+    fun observeSales(businessDate: String): Flow<List<OrderWithDetails>>
 }

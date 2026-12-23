@@ -2,7 +2,7 @@ package com.devsstream.cafepos.domain
 
 /** Decision D2 describes the transitions and what the cashier sees in each state. */
 enum class OrderStatus {
-    /** Checkout has started but the payable is not covered yet. */
+    /** A payment has been started, but the order is not paid yet. */
     AWAITING_PAYMENT,
 
     /** Abandoned before any card money was taken. Kept, never deleted. */
@@ -27,3 +27,12 @@ enum class PaymentStatus {
 }
 
 enum class Tender { CASH, CARD }
+
+/** What the terminal said about one card charge. */
+sealed interface CardResult {
+    data class Approved(val authCode: String) : CardResult
+    data class Declined(val reason: String) : CardResult
+
+    /** Nobody can say yet whether money was taken. */
+    data object Unknown : CardResult
+}
