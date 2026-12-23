@@ -6,6 +6,8 @@ import androidx.work.WorkManager
 import com.devsstream.cafepos.data.CafePosDatabase
 import com.devsstream.cafepos.data.catalog.CatalogDao
 import com.devsstream.cafepos.data.order.OrderDao
+import com.devsstream.cafepos.data.time.AndroidDeviceClock
+import com.devsstream.cafepos.data.time.DeviceClock
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -30,6 +32,9 @@ object AppModule {
 
     @Provides
     fun orderDao(database: CafePosDatabase): OrderDao = database.orderDao()
+
+    @Provides
+    fun deviceClock(@ApplicationContext context: Context): DeviceClock = AndroidDeviceClock(context)
 
     @Provides
     fun workManager(@ApplicationContext context: Context): WorkManager =

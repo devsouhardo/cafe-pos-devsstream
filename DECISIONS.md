@@ -7,7 +7,10 @@ Each checkpoint is answered by hand, without code.
 
 ### D1. Server time: source, offline use and app restart
 
-_Pending: write before #3._
+- **Source:** every API reply carries server time. The app saves the latest one with the phone's time since boot (`elapsedRealtime`) and boot count. Server time now is the saved time plus the time since boot that has passed. The phone's date and time setting is never read, so changing it has no effect.
+- **Offline and app restart:** the saved reading keeps working for as long as the phone stays on, including sleep. It can run behind by up to the delay of that reply (about 2 s), never ahead.
+- **Reboot or first use:** time since boot restarts, so there is no trustworthy time until one API call succeeds. Until then the menu can be viewed, but orders cannot be priced or paid. A short, visible stop is better than a receipt with the wrong date, which cannot be corrected later.
+- **One moment per action:** pricing uses one server time for the whole order. On payment, `paidAt`, the business date and the receipt number all come from one reading, so midnight cannot split them.
 
 ### D2. Order states, transitions and what the cashier sees
 
@@ -52,4 +55,6 @@ _Pending: answer before #13._
 
 ### C4. Phone clock says 19 November while offline: which day does a sale belong to
 
-_Pending: answer before #3._
+The sale belongs to 20 November, the server's day in Dhaka. The phone's date is only a setting that anyone can change.
+Suppose the last reply said 20 November 15:00 and the phone has counted 30 minutes since then. It is 20 November 15:30, whatever the phone's calendar shows, so happy hour applies, the coupon is checked against that time, and the receipt starts `T1-20261120-`. Closing and reopening the app changes nothing, because the reply and the count are both kept.
+If the phone was also switched off, the count is lost and 19 November could be right or wrong. The app then waits for one server reply instead of guessing. Orders already paid keep the date they were given.
