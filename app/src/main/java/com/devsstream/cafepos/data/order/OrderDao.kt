@@ -54,6 +54,25 @@ interface OrderDao {
     @Query("SELECT MAX(id) FROM orders WHERE status = 'PENDING_SYNC'")
     fun observeLastUpload(): Flow<Long?>
 
+    /** Does nothing unless the order is FAILED, so repeated taps count once. See decision D2. */
+    @Query(
+        "UPDATE orders SET status = 'PENDING_SYNC', uploadFailures = 0 " +
+            "WHERE clientOrderId = :clientOrderId AND status = 'FAILED'",
+    )
+    suspend fun retryUpload(clientOrderId: String)
+
+    /** Paid orders that the server has not confirmed. */
+    @Query("SELECT COUNT(*) FROM orders WHERE status IN ('PENDING_SYNC', 'FAILED')")
+    fun observeUnsyncedCount(): Flow<Int>
+
+    /** Every saved order, newest first. */
+    @Query("SELECT * FROM orders ORDER BY id DESC")
+    fun observeHistory(): Flow<List<OrderEntity>>
+
+    @Transaction
+    @Query("SELECT * FROM orders WHERE clientOrderId = :clientOrderId")
+    fun observe(clientOrderId: String): Flow<OrderWithDetails?>
+
     /** The paid orders of one day, by receipt. An order has no business date until it is paid. */
     @Transaction
     @Query("SELECT * FROM orders WHERE businessDate = :businessDate ORDER BY receiptSequence")

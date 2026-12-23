@@ -20,6 +20,8 @@ Each checkpoint is answered by hand, without code.
 - **Upload unresolved:** the sale is done and the receipt is valid in every case. The cashier sees "Paid, not synced" (`PENDING_SYNC`, no action needed), "Synced", or "Upload failed" (`FAILED`) with Retry, which only uploads again and never touches payment.
 - **Upload queue:** paid orders are sent one at a time, by `orders.id`, when there is a network. An unpaid order is not in the queue. If an upload fails, the later orders wait behind it, with a growing delay (10 s, 20 s, 40 s…) between tries.
 - **What counts as a failure:** an error reply or no reply, saved per order. An upload cut off because the app closed or the network was lost is not counted. At 5 failures the order becomes `FAILED`, keeps all its data, and the next order goes at once, so one bad order cannot hold up the rest. If it is retried later, it arrives after them; its receipt and `paidAt` still show when it was sold.
+- **Retry:** one write moves the order from `FAILED` to `PENDING_SYNC` and sets its failures back to 0, so it gets five new tries. It applies only while the order is `FAILED`, so a second tap changes nothing. The upload is built from the same saved row, with the same client id, so a server that already has the order answers `duplicate = true`.
+- **Not synced count:** paid orders that are `PENDING_SYNC` or `FAILED`. The menu shows it, because a failed upload needs the cashier. The order history lists every saved order, newest first, including unpaid and cancelled ones.
 
 ### D3. When the client order id and card ref are created and stored
 

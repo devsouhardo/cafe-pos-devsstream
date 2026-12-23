@@ -2,6 +2,8 @@ package com.devsstream.cafepos.data.sync
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -22,24 +24,33 @@ import com.devsstream.cafepos.data.fake.FakeServerClock
 import com.devsstream.cafepos.data.fake.fakeCatalog
 import com.devsstream.cafepos.data.order.OrderRepository
 import com.devsstream.cafepos.data.order.OrderWithDetails
+import com.devsstream.cafepos.data.order.due
 import com.devsstream.cafepos.data.order.newOrder
 import com.devsstream.cafepos.data.order.toRequest
+import com.devsstream.cafepos.data.terminal.CardTerminal
 import com.devsstream.cafepos.data.time.DeviceClock
 import com.devsstream.cafepos.data.time.ServerClock
 import com.devsstream.cafepos.domain.OrderLine
 import com.devsstream.cafepos.domain.OrderStatus
 import com.devsstream.cafepos.domain.Selection
 import com.devsstream.cafepos.domain.priceOrder
+import com.devsstream.cafepos.ui.order.HistoryViewModel
+import com.devsstream.terminal.LegacyCardTerminal
 import java.time.Instant
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -52,6 +63,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** The server lives as long as the test. Restarting the app replaces only the client and reopens its file. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class OrderUploadTest {
@@ -235,6 +247,71 @@ class OrderUploadTest {
     }
 
     @Test
+    fun `TC-16 a failed order survives a relaunch and Retry leaves one record and one charge`() = runBlocking {
+        // The view model needs a main thread that this test does not block.
+        Dispatchers.setMain(Dispatchers.Default)
+        val terminal = LegacyCardTerminal()
+        val sale = sellByCard(terminal)
+        // Worst case: the server has had the order since the first try.
+        server.force(FakeOutcome.HTTP_500_AFTER_SAVE, calls = 5)
+        repeat(5) { uploader.uploadPending() }
+        restartApp()
+
+        val failed = sale.copy(order = sale.order.copy(status = OrderStatus.FAILED, uploadFailures = 5))
+        assertEquals(failed, reload(sale))
+        val history = HistoryViewModel(database.orderDao(), SavedStateHandle())
+        history.open(sale.id)
+        assertEquals(failed, history.state.await { it.sale != null }.sale)
+        assertEquals(listOf(failed.order), history.state.value.orders)
+        assertEquals(1, history.unsynced.await { it > 0 })
+
+        // Repeated taps while offline, then the network returns.
+        server.force(FakeOutcome.SUCCESS)
+        val scheduler = startWorkManager()
+        val watching = launch(Dispatchers.Default) { scheduler.watchQueue() }
+        repeat(3) { history.retry(sale.id) }
+        history.state.await { it.sale == sale }
+        awaitWork { it.isNotEmpty() }
+        assertEquals(5, posts.size)
+        connect()
+        history.state.await { it.sale?.order?.status == OrderStatus.SYNCED }
+        history.retry(sale.id)
+        awaitWork { works -> works.all { it.state == WorkInfo.State.SUCCEEDED } }
+        watching.cancel()
+
+        val synced = sale.order.copy(status = OrderStatus.SYNCED, serverOrderNo = "S-${sale.id}")
+        assertEquals("receipt, lines and payments are unchanged", sale.copy(order = synced), reload(sale))
+        assertEquals(0, history.unsynced.await { it == 0 })
+        assertEquals(List(6) { sale.id }, posts)
+        assertEquals(listOf(true), replies.map { it.duplicate })
+        assertEquals(listOf(sale.toRequest()), server.orders)
+        assertEquals(1, terminal.attempts(sale.payments.single().cardRef!!))
+        history.viewModelScope.cancel()
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `Retry gives a failed order five new tries and changes no other order`() = runTest {
+        val sale = sell()
+        val dao = database.orderDao()
+        dao.retryUpload(sale.id)
+        assertEquals(sale, reload(sale))
+
+        server.force(FakeOutcome.IO_EXCEPTION)
+        repeat(5) { uploader.uploadPending() }
+        val waiting = sell()
+        dao.retryUpload(sale.id)
+        assertEquals(sale, reload(sale))
+        assertEquals(waiting, reload(waiting))
+
+        repeat(4) { assertEquals(UploadResult.FAILED, uploader.uploadPending()) }
+        assertEquals(OrderStatus.PENDING_SYNC, reload(sale).order.status)
+        uploader.uploadPending()
+        assertEquals(OrderStatus.FAILED, reload(sale).order.status)
+        assertEquals(2, dao.observeUnsyncedCount().first())
+    }
+
+    @Test
     fun `overlapping runs send each order once and in order`() = runBlocking {
         val sales = List(3) { sell() }
 
@@ -258,6 +335,13 @@ class OrderUploadTest {
     private val OrderWithDetails.id get() = order.clientOrderId
 
     private suspend fun sell() = orders.payCash(tc06Order(), tendered = 1_100_00)!!
+
+    private suspend fun sellByCard(terminal: LegacyCardTerminal): OrderWithDetails {
+        val order = tc06Order()
+        val payment = orders.startCard(order, order.due)!!
+        val ref = payment.cardRef!!
+        return orders.settleCard(ref, CardTerminal(terminal).charge(payment.amount, ref))
+    }
 
     private suspend fun reload(sale: OrderWithDetails) = database.orderDao().find(sale.id)!!
 
@@ -295,6 +379,9 @@ class OrderUploadTest {
     private suspend fun awaitWork(condition: (List<WorkInfo>) -> Boolean) = withTimeout(20_000) {
         while (!condition(works())) delay(20)
     }
+
+    private suspend fun <T> Flow<T>.await(condition: (T) -> Boolean): T =
+        withTimeout(20_000) { first(condition) }
 
     private suspend fun connect() {
         val driver = WorkManagerTestInitHelper.getTestDriver(context)!!

@@ -14,6 +14,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -25,13 +28,15 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsstream.cafepos.R
 
-/** Shows the menu, the product editor, the cart or checkout, whichever is on top. */
+/** Shows the menu, the order history, the product editor, the cart or checkout, whichever is on top. */
 @Composable
-fun OrderScreen(viewModel: OrderViewModel = hiltViewModel()) {
+fun OrderScreen(viewModel: OrderViewModel = hiltViewModel(), history: HistoryViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val catalog = state.catalog
     val editor = state.editor
     val checkout = state.checkout
+    val unsynced by history.unsynced.collectAsStateWithLifecycle()
+    var historyOpen by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(checkout != null || editor != null || state.cartOpen, viewModel::back)
     when {
@@ -39,7 +44,8 @@ fun OrderScreen(viewModel: OrderViewModel = hiltViewModel()) {
         checkout != null -> CheckoutScreen(checkout, state.refresh, viewModel)
         editor != null -> EditorScreen(editor, catalog, viewModel)
         state.cartOpen -> CartScreen(state.cart, catalog, state.refresh, viewModel)
-        else -> MenuScreen(catalog, state.refresh, state.cart, viewModel)
+        historyOpen -> HistoryScreen(history, unsynced) { historyOpen = false }
+        else -> MenuScreen(catalog, state.refresh, state.cart, unsynced, viewModel) { historyOpen = true }
     }
 }
 

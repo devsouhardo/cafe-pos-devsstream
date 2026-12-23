@@ -178,7 +178,7 @@ private fun NeedsTime(refresh: RefreshResult?, onRefresh: () -> Unit) {
 
 /** A receipt leaves out the declines, because they are not part of the sale. */
 @Composable
-private fun PaymentSummary(payment: PaymentEntity, onReceipt: Boolean) {
+internal fun PaymentSummary(payment: PaymentEntity, onReceipt: Boolean) {
     val amount = formatBdt(payment.amount)
     when (payment.status) {
         PaymentStatus.PENDING -> AmountRow(stringResource(R.string.card_waiting), amount)
@@ -217,7 +217,7 @@ private fun PaymentSummary(payment: PaymentEntity, onReceipt: Boolean) {
 
 /** Everything comes from the saved copy, so a new catalog does not change it. See D5. */
 @Composable
-private fun SaleSummary(sale: OrderWithDetails) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+internal fun SaleSummary(sale: OrderWithDetails) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
     sale.lines.sortedBy { it.line.position }.forEach { (line, options) ->
         LineSummary(
             name = line.productName,
