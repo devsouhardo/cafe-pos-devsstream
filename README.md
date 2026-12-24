@@ -12,7 +12,7 @@ Point the build at the SDK with `ANDROID_HOME`, or with `sdk.dir` in `local.prop
 ./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Design choices are in [DECISIONS.md](DECISIONS.md). [TESTING.md](TESTING.md) lists the test for each TC, how to run the suite with a changed catalog, and the results on a device.
+Design choices are in [DECISIONS.md](DECISIONS.md). [ANSWERS.md](ANSWERS.md) answers Q1-Q6, with the command that prints the evidence. [TESTING.md](TESTING.md) lists the test for each TC, how to run the suite with a changed catalog, and the results on a device.
 
 ## Fake API and test controls
 
@@ -49,12 +49,15 @@ Paid orders are uploaded by WorkManager, one at a time in the order they were cr
 
 - **When it runs:** after each payment and each app start, once the phone has a network. A phone that is only pretending to be offline through the test controls still counts as online, so for TC-14 use airplane mode.
 - **Failures:** WorkManager waits 10 s, then 20 s, 40 s and 80 s, so an order that keeps failing becomes `FAILED` after about two and a half minutes. For TC-15 and TC-16, use **Force HTTP 500 after save** or **Force IOException** in the test controls. The catalog refresh also uses up a forced `IOException`, so do not reopen the app or tap Refresh in between.
+- **What counts:** an upload cut off because the app closed or the network was lost is not counted as a failure. A failed order that is retried arrives after the later ones; its receipt and `paidAt` still show when it was sold.
 - **On screen:** **Orders** on the menu lists every order with its state, and shows how many are not synced. Opening one shows its receipt. A failed one also has **Retry upload**, which gives it five new tries. If another order is waiting between two tries, the retried one goes with the next try.
 - **To repeat TC-16:** force HTTP 500 in the test controls, make a sale, and wait for "Upload failed". Close and open the app: the order is still there. Then retry it. Closing the app also ends the forced failure and empties the fake server, so the reply after a restart is not a duplicate; `OrderUploadTest` covers that case.
 
 ## Seed sales (Appendix B)
 
 The six sales of 20 November 2026 (O1-O6) are added when the app starts, so there is nothing to tap. Later starts add nothing. They are listed under **Orders** as synced, and are never uploaded. Their client ids are `seed-20261120-O1` to `seed-20261120-O6`. The rules are in D6 of [DECISIONS.md](DECISIONS.md).
+
+Each has the server number `S-` followed by its client id. The fake server does not get them. No terminal is called, so their card payments have a ref but no auth code. If 20 November already has sales, those keep their receipts and the seed sales follow.
 
 To print each sale's breakdown, tenders and units, with the totals of the day, as read back from Room:
 
@@ -65,6 +68,8 @@ To print each sale's breakdown, tenders and units, with the totals of the day, a
 ## Daily summary
 
 **Daily summary** on the menu shows one business day in Dhaka: total payable, paid orders, top item, cash, card, and sales not synced. It opens on the server's current day. Tap the date to choose another, or use **Previous day** and **Next day**. The totals are a Room `Flow`, so they follow every sale and upload. The rules are in D6 of [DECISIONS.md](DECISIONS.md).
+
+An order has a business date only once it is paid, so unfinished and cancelled ones are left out. The current day moves on at midnight until another day is picked. "Not synced" here covers only the day shown; the menu and the order history count every day.
 
 For TC-18, choose 20 November 2026. On a new install it shows the seed sales: 4,914 BDT from 6 orders, Croissant ×9, 2,325 cash, 2,589 card, and none unsynced. `DailySummaryTest` checks this and the live updates.
 
