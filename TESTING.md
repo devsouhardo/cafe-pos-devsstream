@@ -32,6 +32,10 @@ Time is fixed or moved by the test, delays and failures are forced, and the netw
 | TC-17 | `OrderViewModelTest` · four tests that start with TC-17: rotation, a terminal that still knows the charge, one that forgot it, and termination before the paid order is saved |
 | TC-18 | `DailySummaryTest` · TC-18 the summary of 20 November 2026 matches Q1 to Q3 |
 
+### Answers
+
+`AnswersTest` and `SeedSalesTest` print the evidence for Q1-Q6. The command is in [ANSWERS.md](ANSWERS.md).
+
 ### Reconciliation
 
 `ReconciliationTest` sells one day with a split payment, a decline, a lost callback, a double callback, a cancelled order and five failed uploads. It then checks that Room, the receipts, the terminal's attempts, the server's orders and the summary agree with each other and with totals worked out by hand. It runs with catalog version 1 and with version 3.
@@ -47,6 +51,7 @@ Time is fixed or moved by the test, delays and failures are forced, and the netw
 | --- | --- |
 | `./gradlew test` in a new clone, without the build cache | 110 tests, 0 failures |
 | `./scripts/test-changed-catalog.sh` | 110 tests, 0 failures |
+| Both again after adding `AnswersTest` | 114 tests, 0 failures each |
 | The same script after writing `"BEVERAGE"` into the pricing code on purpose | 45 failures, so it does catch this |
 
 ## Device run, 24 December 2026
