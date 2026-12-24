@@ -1,18 +1,87 @@
 # Offline-First Café POS
 
-An offline-first Android point of sale for a café.
+An offline-first Android point of sale for a café. Orders are priced, paid and given a receipt without a network, and uploaded when it returns.
+
+| | |
+| --- | --- |
+| Repository | <https://github.com/devsouhardo/cafe-pos-devsstream> |
+| Debug APK | [cafe-pos-v1.0.0-debug.apk](https://github.com/devsouhardo/cafe-pos-devsstream/releases/download/v1.0.0/cafe-pos-v1.0.0-debug.apk), from [release v1.0.0](https://github.com/devsouhardo/cafe-pos-devsstream/releases/tag/v1.0.0), with its checksum |
+| [DECISIONS.md](DECISIONS.md) | Design choices D1-D6 and checkpoints C1-C4 |
+| [ANSWERS.md](ANSWERS.md) | Q1-Q6, with the command that prints the evidence |
+| [TESTING.md](TESTING.md) | The test for each TC, the suite with a changed catalog, and the device results |
 
 ## Setup
 
 You need JDK 17 or newer (built with JDK 21) and the Android SDK, with platform 37.1 and build tools 37.0.0.
-Point the build at the SDK with `ANDROID_HOME`, or with `sdk.dir` in `local.properties`.
+Point the build at the SDK with `ANDROID_HOME`, or with `sdk.dir` in `local.properties`. Gradle itself comes with the wrapper.
 
 ```sh
-./gradlew test            # JVM unit tests
+git clone https://github.com/devsouhardo/cafe-pos-devsstream.git
+cd cafe-pos-devsstream
+./gradlew test            # JVM unit tests, no device needed
 ./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.apk
+adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Design choices are in [DECISIONS.md](DECISIONS.md). [ANSWERS.md](ANSWERS.md) answers Q1-Q6, with the command that prints the evidence. [TESTING.md](TESTING.md) lists the test for each TC, how to run the suite with a changed catalog, and the results on a device.
+The app runs on Android 7.0 (API 24) or newer. If a debug build from another computer is already installed, uninstall it first: its signature differs. That also deletes its sales.
+
+## Structure
+
+There is one Gradle module, `:app`. The layers are packages under `com.devsstream.cafepos`:
+
+| Package | What it does |
+| --- | --- |
+| `ui` | Compose screens and their view models (MVVM). A view model exposes one state as a `StateFlow`; the screens show it and send taps back. |
+| `domain` | Plain Kotlin without Android imports: the catalog model, selection rules, pricing, order states and business dates. |
+| `data` | `order`, `catalog` (Room), `sync` (WorkManager), `terminal` (the card SDK as a suspend function), `time` (server time), `api` (the server's contract) and `fake` (the server itself and the seed sales). |
+| `di` | The Hilt module. |
+
+`ui` uses `data` and `domain`, and `data` uses `domain`. `domain` uses neither. The supplied `LegacyCardTerminal.java` is unchanged, in its own package.
+
+**Dependency injection** is Hilt. Most classes have an `@Inject` constructor; `AppModule` provides what cannot, such as the database, WorkManager and the terminal. Two choices there matter:
+
+- `CafeApi` is bound to `ClockUpdatingApi` around `FakeCafeApi`, so every reply updates server time. A real server would replace the fake in this one place.
+- `FakeCafeApi` and `LegacyCardTerminal` are singletons, because both keep their records in memory.
+
+`CafePosApp` gives WorkManager the Hilt worker factory. Unit tests do not use Hilt: they pass fixed clocks and forced outcomes to the constructors.
+
+## Trade-offs
+
+The reasons are in [DECISIONS.md](DECISIONS.md).
+
+- **No selling after a reboot until one server reply.** The phone's own date cannot be trusted, and a wrong receipt date cannot be corrected (D1).
+- **No built-in menu.** The first launch needs one successful call (D5).
+- **Orders upload strictly one at a time.** The order is kept, but one failing order holds up the rest for about two and a half minutes (D2).
+- **Card before cash.** The terminal has no refund, so an order with an approved card payment cannot be cancelled (D4).
+- **An unknown card result is left to the cashier.** That is slower than charging again, but cannot charge twice (D2, D3).
+- **One module.** It keeps the build simple, but only convention keeps Android out of `domain`.
+
+## Unfinished work
+
+All of TC-01 to TC-18 are covered. Not done:
+
+- The three optional bonuses: a live order board ([#20](https://github.com/devsouhardo/cafe-pos-devsstream/issues/20)), tests on every push ([#21](https://github.com/devsouhardo/cafe-pos-devsstream/issues/21)) and a separate pricing module ([#22](https://github.com/devsouhardo/cafe-pos-devsstream/issues/22)).
+- Automated UI tests. View models are tested on the JVM; the screens were checked by hand on an emulator.
+- Refunds, receipt printing, and more than one till: every receipt starts with `T1`.
+- A signed release build. Only a debug APK is published.
+
+## Reproduce the recovery scenarios
+
+Everything here works on the published APK. "Controls" is the **Café POS tests** icon. Start with **Never fail** there, so that random failures do not get in the way. Closing the app ends that setting.
+
+| Scenario | Steps | Expect |
+| --- | --- | --- |
+| Seed day (TC-18) | Open **Daily summary** and choose 20 November 2026. | 4,914 BDT from 6 orders, Croissant ×9 |
+| Server time (TC-06, TC-07) | In Controls set `2026-11-20 15:30:00`, then tap **Refresh** in the app. Repeat with `17:00:00`. | Happy hour applies at 15:30 and not at 17:00 |
+| Wrong phone date (TC-09) | Change the phone's date in Android settings, then sell. | The receipt keeps the server's date |
+| New catalog (D5) | With a sale already made, tap **Use version 2** in Controls, then **Refresh**. | Latte costs 240; the old sale keeps its prices |
+| Offline sales (TC-14) | Turn on airplane mode, make three sales, turn it off. | "Paid, not synced", then synced in order |
+| Five failed uploads (TC-16) | **Force HTTP 500 after save** for 5 calls, then sell. Wait about two and a half minutes. | "Upload failed"; **Retry upload** syncs it (failures are random again after the 5, so tap **Never fail** first) |
+| Lost card callback (TC-12) | Charge an amount that ends in 77 by card and wait 15 seconds. | Approved by the status check, one payment |
+| Card declined or answered twice (TC-11, TC-13) | Charge an amount that ends in 13, or in 55. | Declined with a reason, or one approved payment |
+| App killed while a card is pending (TC-17) | See [Card payments and a killed app](#card-payments-and-a-killed-app). | "Card result unknown, do not charge again" |
+
+The sections below explain each part. A killed app also ends the fake server and the terminal, which limits what a real kill can show.
 
 ## Fake API and test controls
 
@@ -75,5 +144,4 @@ For TC-18, choose 20 November 2026. On a new install it shows the seed sales: 4,
 
 ## Hours spent
 
-| Date | Work | Hours |
-| --- | --- | --- |
+About 1.5 days, on 23 and 24 December 2026.
