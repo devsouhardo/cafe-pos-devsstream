@@ -1,6 +1,7 @@
 # Decisions
 
 Each decision is written here, in 2-5 lines, before the part it covers is built.
+D2, D3 and D6 were shortened to five lines on 24 December 2026, after the work. No decision changed: the details are in the README, and `git log -p DECISIONS.md` has the first texts.
 Each checkpoint is answered by hand, without code.
 
 ## Decision points
@@ -14,24 +15,19 @@ Each checkpoint is answered by hand, without code.
 
 ### D2. Order states, transitions and what the cashier sees
 
-- **Order:** `AWAITING_PAYMENT` → `PENDING_SYNC` once approved payments cover the payable → `SYNCED` on a server reply, or `FAILED` after 5 failed uploads. Retry moves `FAILED` → `PENDING_SYNC`. `AWAITING_PAYMENT` → `CANCELLED` is allowed only while no card payment is approved, pending or unknown, because the terminal has no refund. No order is ever deleted.
-- **Payment:** cash is saved as `APPROVED`. A card payment is saved as `PENDING` before the charge, then becomes `APPROVED`, `DECLINED`, or `UNKNOWN` if the 15 s status check settles nothing. `UNKNOWN` can still become `APPROVED` or `DECLINED`; those two are final. Another try is a new payment with a new ref.
-- **Payment unresolved:** "Waiting for card" (`PENDING`) has no actions. "Card result unknown, do not charge again" (`UNKNOWN`) offers Check again, or recording the result shown on the terminal; the app never recharges by itself. After a decline the cashier sees the reason and the amount left, and can take another tender or cancel.
-- **Upload unresolved:** the sale is done and the receipt is valid in every case. The cashier sees "Paid, not synced" (`PENDING_SYNC`, no action needed), "Synced", or "Upload failed" (`FAILED`) with Retry, which only uploads again and never touches payment.
-- **Upload queue:** paid orders are sent one at a time, by `orders.id`, when there is a network. An unpaid order is not in the queue. If an upload fails, the later orders wait behind it, with a growing delay (10 s, 20 s, 40 s…) between tries.
-- **What counts as a failure:** an error reply or no reply, saved per order. An upload cut off because the app closed or the network was lost is not counted. At 5 failures the order becomes `FAILED`, keeps all its data, and the next order goes at once, so one bad order cannot hold up the rest. If it is retried later, it arrives after them; its receipt and `paidAt` still show when it was sold.
-- **Retry:** one write moves the order from `FAILED` to `PENDING_SYNC` and sets its failures back to 0, so it gets five new tries. It applies only while the order is `FAILED`, so a second tap changes nothing. The upload is built from the same saved row, with the same client id, so a server that already has the order answers `duplicate = true`.
-- **Not synced count:** paid orders that are `PENDING_SYNC` or `FAILED`. The menu shows it, because a failed upload needs the cashier. The order history lists every saved order, newest first, including unpaid and cancelled ones.
+- **Order:** `AWAITING_PAYMENT` → `PENDING_SYNC` once approved payments cover the payable → `SYNCED` on a server reply, or `FAILED` after 5 failed uploads. `AWAITING_PAYMENT` → `CANCELLED` only while no card payment is approved, pending or unknown, because the terminal has no refund. No order is ever deleted.
+- **Payment:** cash is saved as `APPROVED`. A card payment is saved as `PENDING` before the charge, then becomes `APPROVED`, `DECLINED`, or `UNKNOWN` if the 15 s status check settles nothing. `UNKNOWN` can still become either of the other two, which are final. Another try is a new payment with a new ref.
+- **Payment unresolved:** "Waiting for card" (`PENDING`) has no actions. "Card result unknown, do not charge again" (`UNKNOWN`) offers Check again, or recording the result shown on the terminal. After a decline the cashier sees the reason and the amount left, and can take another tender or cancel.
+- **Upload unresolved:** the sale is done and the receipt is valid. The cashier sees "Paid, not synced" (`PENDING_SYNC`), "Synced", or "Upload failed" (`FAILED`) with Retry, which sets it back to `PENDING_SYNC` with five new tries, the same client id and no new charge. The menu counts `PENDING_SYNC` and `FAILED` as not synced.
+- **Upload queue:** paid orders go one at a time, by `orders.id`, when there is a network. An error reply or no reply counts as a failure, and later orders wait behind it. At 5 failures the order is `FAILED` and the next one goes, so one bad order cannot hold up the rest.
 
 ### D3. When the client order id and card ref are created and stored
 
-- **Client order id:** a random UUID, created once when checkout starts, together with the fixed prices. Nothing is stored yet, because no money has moved: going back or losing the app here returns to the cart. The first payment writes the order, its lines and that payment in one transaction. Every later step and upload uses the stored id.
-- **Card ref:** a new random UUID for each attempt. It is committed as a `PENDING` payment first, and only then is the terminal called. If the app dies at any point after that, the ref is on disk and the app asks the terminal about it instead of charging again.
-- **Paid:** the last approval, `PENDING_SYNC`, `paidAt`, the business date and the receipt number are one transaction, and Done is shown only after it commits. If it fails, a card stays `PENDING` and is checked again; for cash the cashier taps again.
+- **Client order id:** a random UUID, created once when checkout starts, together with the fixed prices. Nothing is stored yet, because no money has moved. The first payment writes the order, its lines and that payment in one transaction, and every later step and upload uses the stored id.
+- **Card ref:** a new random UUID for each attempt. It is committed as a `PENDING` payment before the terminal is called, so if the app dies the ref is on disk and is looked up instead of charged again.
+- **Paid:** the last approval, `PENDING_SYNC`, `paidAt`, the business date and the receipt number are one transaction, and Done is shown only after it commits. If server time is not known after a reboot, the approval is saved at once and the date and receipt follow when it is (D1).
 - **Repeated events:** a payment is accepted only if the order's payments are still the ones the cashier was looking at, and no card is unresolved. A second tap or a second card callback changes nothing.
-- **Card approved after a reboot, still offline:** the approval is saved at once, but the order gets its date and receipt only when server time is known again (D1).
-- **Reopening the app:** an unfinished order opens by itself, before a new checkout can start. Its card ref is looked up, never charged. APPROVED or DECLINED is saved. NOT_FOUND becomes `UNKNOWN`, and the cashier reads the terminal and records the result.
-- **Paid while the app was closing:** the open order's id is kept with the cart. If that order turns out to be paid, its receipt is shown and the cart is emptied, so the same cart cannot be sold twice.
+- **Reopening the app:** an unfinished order opens by itself, before a new checkout can start, and its card ref is looked up. `NOT_FOUND` becomes `UNKNOWN`, and the cashier records what the terminal shows. The open order's id is kept with the cart, so a cart that turns out to be paid is emptied and cannot be sold twice.
 
 ### D4. Split payment: tender order and a decline after cash is taken
 
@@ -50,16 +46,11 @@ Each checkpoint is answered by hand, without code.
 
 ### D6. Room schema and JSON shapes
 
-- **Tables:** `orders` 1–n `order_lines` 1–n `order_line_options`, and `orders` 1–n `payments`, with foreign keys that block deletes. `orders.id` autoincrements and gives the upload order. Names, prices and the full breakdown are copied into the order, so a catalog change cannot alter an old sale. `catalog_cache` is one row holding the last good catalog as JSON, since it is always read whole.
+- **Tables:** `orders` 1–n `order_lines` 1–n `order_line_options`, and `orders` 1–n `payments`, with foreign keys that block deletes. `orders.id` autoincrements and gives the upload order. Names, prices and the breakdown are copied into the order. `catalog_cache` is one row holding the last good catalog as JSON.
 - **Unique:** `orders.clientOrderId`, `orders(businessDate, receiptSequence)`, `orders.serverOrderNo`, `payments.cardRef`, `order_lines(orderId, position)`, and `order_line_options(lineId, optionId)`. Receipt fields stay null until the order is paid; SQLite allows many nulls in a unique index.
-- **Catalog JSON:** `{serverTime, catalog: {version, vatBasisPoints, products[], modifierGroups[], rules[], promotions[]}}`. Products list their sizes and group ids; rules and promotions carry a `type`. Limits, percentages, times and ids are all data, and when two order discounts tie, the one listed first wins.
-- **Order JSON:** `{clientOrderId, receiptNumber, catalogVersion, times, lines[], breakdown, payments[]}` with the saved prices and only the approved payments. The reply is `{serverOrderNo, serverTime, duplicate}`.
-- **Units:** money is Long poisha, percentages are basis points (5% = 500), times are epoch milliseconds in server time, and the business date is `yyyy-MM-dd` in Asia/Dhaka.
-- **Seed sales (Appendix B):** every app start adds O1-O6 with fixed client ids, `seed-20261120-O1` to `-O6`, in one transaction, and skips any that are already saved. They are saved as `SYNCED`, with the number the server would give, because they are past sales: they never enter the upload queue or the not synced count, and the fake server does not get them. No terminal is called, so the card payments have a ref but no auth code.
-- **Seed receipts:** they take the next numbers of 20 November in server time order (O1, O5, O2, O6, O3, O4), like any other sale. A new database gives them 0001-0006 and the next sale that day 0007. If that day already has sales, those keep their numbers and the seeds follow. A skipped seed takes no number.
-- **Daily summary:** one query over the orders of one business date, so every figure comes from the same moment. An order has a business date only once it is paid, so unfinished and cancelled ones are left out. Payable, units and tenders are each added up on their own, so an order with many lines or payments is counted once. Cash and card are the approved amounts, without change.
-- **Top item:** the product with the most units, all sizes together and free units included. In a tie, the first name in the alphabet is shown.
-- **Which day:** the server's day in Dhaka, moving on at midnight, until the cashier picks another. "Not synced" here covers only the day shown; the menu and the order history count every day.
+- **JSON:** the catalog is `{serverTime, catalog: {version, vatBasisPoints, products[], modifierGroups[], rules[], promotions[]}}`, with every limit, percentage, time and id as data. An order is `{clientOrderId, receiptNumber, catalogVersion, times, lines[], breakdown, payments[]}` with approved payments only, and its reply is `{serverOrderNo, serverTime, duplicate}`. Money is Long poisha, percentages are basis points, times are epoch milliseconds in server time.
+- **Seed sales (Appendix B):** every app start adds the missing ones of O1-O6, found by fixed client ids, in one transaction. They are past sales, so they are saved as `SYNCED` and never uploaded. They take the next receipts of 20 November in server time order: 0001-0006 in a new database.
+- **Daily summary:** one query over the paid orders of one Dhaka business date, so every figure comes from the same moment. Payable, units and tenders are each added up on their own, so an order with many lines or payments counts once. Free units count as sold, a tie shows the first name, and change is left out.
 
 ## Checkpoints
 
